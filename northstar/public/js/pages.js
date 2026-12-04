@@ -1,0 +1,85 @@
+import { brand,icon,esc,chip,action,stockLink,empty,picker,number,dateTime,safeURL } from './ui.js';
+import { findInstrument,snapshot } from './services/catalog.js';
+import { flowPanel } from './institutional.js';
+import { zones } from './services/personal.js';
+const savedStock=item=>findInstrument(item.symbol)??{symbol:item.symbol,name:item.instrumentName};
+
+const button = action;
+const navItems = [['home','研究總覽','home'],['watch','追蹤清單','bookmark'],['holdings','我的持倉','wallet'],['settings','設定','settings']];
+export const pageName = key => navItems.find(i=>i[0]===key)?.[1] || '標的研究';
+const hint = (label,ico) => `<span class="tag">${icon(ico,16)}${esc(label)}</span>`;
+const title = (heading,text,actions='') => `<header class="page-title"><div><h1>${esc(heading)}</h1><p>${esc(text)}</p></div><div class="actions">${actions}</div></header>`;
+const cardHead = (label,ico,extra='') => `<header class="card-head"><h2><span class="iconbox">${icon(ico)}</span>${esc(label)}</h2>${extra}</header>`;
+const attrs = (symbol,account='') => `data-symbol="${esc(symbol)}" data-account="${esc(account)}"`;
+const quoteSlot = symbol => `<div class="quote-slot" data-block="quote" data-symbol="${esc(symbol)}" data-compact="1" aria-live="polite">行情載入中…</div>`;
+const sampleNote = '收盤價與三大法人統計採證交所、櫃買中心公告。基本面使用獨立標示的測試樣本，新聞原文連至發行機構網站。';
+export function loginPage() {
+  return `<div class="entry"><header class="entry-head">${brand}${hint('模擬帳號','layers')}</header>
+  <main class="entry-main"><section class="atlas-panel"><div class="atlas-title"><p class="overline">TAIWAN EQUITY RESEARCH</p><h1>台股研究工作區</h1><p>查閱台股行情、基本面與新聞，<br>整理你的追蹤標的與持倉。</p></div>
+  <img class="atlas-image" src="./assets/taiwan-atlas.svg" alt="" width="520" height="370"><div class="atlas-legend"><span><i></i>台灣市場</span><span>TWSE / TPEx</span></div></section>
+  <section class="entry-form"><div class="form-wrap"><span class="entry-icon">${icon('wallet',29)}</span><h2>登入工作區</h2><p>選擇模擬帳號，開啟你的個人研究空間。</p>
+  <button class="google" data-action="login"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><path fill="#4285f4" d="M22.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h6a5.2 5.2 0 0 1-2.2 3.4v2.8h3.6c2.1-1.9 3.2-4.7 3.2-8.1Z"/><path fill="#34a853" d="M12 23c3 0 5.5-1 7.4-2.7l-3.6-2.8c-1 .6-2.2.9-3.8.9a6.7 6.7 0 0 1-6.3-4.6H2v2.9A11 11 0 0 0 12 23Z"/><path fill="#fbbc05" d="M5.7 13.8a6.9 6.9 0 0 1 0-3.6v-3H2a11.1 11.1 0 0 0 0 9.5Z"/><path fill="#ea4335" d="M12 5.6c1.7 0 3.1.6 4.3 1.7l3.2-3.1A10.7 10.7 0 0 0 12 1 11 11 0 0 0 2 7.3l3.7 2.9A6.7 6.7 0 0 1 12 5.6Z"/></svg>使用 Google 登入</button>
+  <div class="privacy-note">${icon('shield',19)}<span>此版本使用模擬登入，無須提供 Google 密碼。個人清單儲存在此瀏覽器。</span></div></div></section></main>
+  <footer class="entry-foot"><span>Northstar · 台股投資組合與研究平台</span><nav aria-label="使用說明">${button('privacy','隱私說明','text-btn')}<span>／</span>${button('source','資料來源','text-btn')}</nav></footer></div>`;
+}
+export function shell(page,data,body) {
+  const nav=navItems.map(([key,label,ico])=>`<a href="#/${key}" ${key===page?'aria-current="page"':''}>${icon(ico)}${label}</a>`).join('');
+  return `<a class="skip" href="#main">跳至主要內容</a><div class="workspace"><aside id="sidebar"><a href="#/home" class="brand-link" aria-label="Northstar 研究總覽">${brand}</a><p class="side-caption">台股研究工作區</p><nav aria-label="主要導覽">${nav}</nav>
+  <div class="side-user"><span class="avatar">${esc([...data.profile.displayName][0])}</span><div><b>${esc(data.profile.displayName)}</b><small>模擬帳號</small></div></div></aside>
+  <div class="work"><header class="top"><button class="mobile-menu" aria-label="開啟導覽" aria-controls="sidebar" aria-expanded="false" data-action="menu">${icon('menu')}</button><span class="crumb">工作區 <i>/</i> <b>${pageName(page)}</b></span><div class="top-search">${picker('全站搜尋','global-search','搜尋台股代碼或名稱')}</div>${hint('模擬帳號','layers')}</header>
+  <main id="main" tabindex="-1">${body}</main><footer class="work-foot"><span>Northstar · 台股研究工作區</span><span>${esc(data.settings.timezone)} · TWD</span></footer></div></div>`;
+}
+const trackedEmpty = () => empty('bookmark','還沒有追蹤標的','使用上方全站搜尋，在研究頁將標的加入追蹤。');
+const holdingsEmpty = (hasAccount) => empty('wallet','還沒有持倉','先建立帳戶，再記錄標的與持有股數。',hasAccount?'<a class="btn" href="#/holdings">管理持倉</a>':button('add-account','建立帳戶','btn','plus'));
+function watchRows(list,manage=false) {
+  return list.map(item=>`<div class="list-row">${stockLink(savedStock(item))}${quoteSlot(item.symbol)}${manage?button('remove-watch','移除','text-btn','trash',attrs(item.symbol)):''}</div>`).join('');
+}
+export function homePage(data) {
+  const holdings = data.accounts.flatMap(a=>a.holdings.map(h=>({...h,accountName:a.name})));
+  return `<section class="home-hero"><div><p class="overline">RESEARCH WORKSPACE</p><h1>研究總覽</h1><p>查看上市櫃法人動向、追蹤清單與個人持倉。</p></div><img src="./assets/taiwan-atlas.svg" alt=""></section>
+  <div class="summary-grid">${[[data.watchlist.length,'追蹤標的','bookmark','watch'],[data.accounts.length,'個人帳戶','layers','holdings'],[holdings.length,'持倉筆數','wallet','holdings']].map(([value,label,ico,link])=>`<a class="stat" href="#/${link}"><span><i class="iconbox">${icon(ico)}</i>${label}</span><b>${value}</b></a>`).join('')}</div>
+  ${flowPanel()}
+  <div class="two-col"><section class="card">${cardHead('追蹤清單','bookmark','<a href="#/watch">查看全部</a>')}${data.watchlist.length?watchRows(data.watchlist.slice(0,3)):trackedEmpty()}</section>
+  <section class="card">${cardHead('我的持倉','wallet','<a href="#/holdings">管理持倉</a>')}${holdings.length?holdings.slice(0,3).map(h=>`<div class="list-row">${stockLink(savedStock(h))}<div class="row-end"><b>${number(h.quantity)} 股</b><small>${esc(h.accountName)}</small></div></div>`).join(''):holdingsEmpty(data.accounts.length)}</section></div>
+  <aside class="source-note">${icon('clock')}<div><b>官方收盤資料${!navigator.onLine?' · 離線快照':''}</b><span>上市 ${dateTime(snapshot.TWSE.quotes.date)} · 上櫃 ${dateTime(snapshot.TPEX.quotes.date)}</span></div>${button('source','資料說明','text-btn')}</aside>`;
+}
+export function watchPage(data) {
+  return title('追蹤清單','查看已收藏的台股標的與行情狀態。',button('search','搜尋標的','btn primary','search'))+
+    `<section class="card">${cardHead('已追蹤標的','bookmark',chip(data.watchlist.length+' 檔'))}${data.watchlist.length?watchRows(data.watchlist,true):trackedEmpty()}</section>`;
+}
+export function holdingsPage(data,accountId) {
+  const account=data.accounts.find(a=>a.id===accountId) || data.accounts[0];
+  const head=title('我的持倉','依帳戶管理台股標的與持有股數。',button('add-account','建立帳戶','btn primary','plus'));
+  if(!account) return head+'<section class="card">'+holdingsEmpty(false)+'</section>';
+  return head+`<div class="accounts-layout"><section class="card account-list">${cardHead('帳戶列表','layers',chip(data.accounts.length+' 個'))}${data.accounts.map(a=>`<a href="#/holdings/${a.id}" ${a.id===account.id?'aria-current="true"':''}><strong>${esc(a.name)}</strong><small>${a.status==='archived'?'已封存':'使用中'} · ${a.holdings.length} 筆持倉</small></a>`).join('')}</section>
+  <section class="card"><div class="account-head"><div>${chip(account.status==='active'?'使用中':'已封存')}<h2>${esc(account.name)}</h2></div><div class="actions">${button('edit-account','編輯','text-btn','edit',attrs('',account.id))}${account.status==='active'?button('archive','封存','text-btn','archive',attrs('',account.id)):''}${button('delete-account','刪除','text-btn danger','trash',attrs('',account.id))}</div></div>
+  ${cardHead('帳戶持倉','wallet',account.status==='active'?button('add-holding','新增持倉','btn','plus',attrs('',account.id)):'')}
+  ${account.holdings.length?account.holdings.map(h=>`<div class="holding-row"><div>${stockLink(savedStock(h))}<small>持有 ${number(h.quantity)} 股</small></div>${quoteSlot(h.symbol)}<div class="actions">${button('edit-holding','編輯','text-btn','edit',attrs(h.symbol,account.id))}${button('delete-holding','移除','text-btn danger','trash',attrs(h.symbol,account.id))}</div></div>`).join(''):empty('wallet','這個帳戶尚無持倉',account.status==='active'?'選擇「新增持倉」，輸入台股標的與持有數量。':'此帳戶已封存。')}</section></div>`;
+}
+export function stockPage(stock,data) {
+  const watched=data.watchlist.some(w=>w.symbol===stock.symbol);
+  return `<div class="stock-title"><div>${chip(stock.exchange+' · '+stock.category)}<h1>${esc(stock.name)} <span>${stock.symbol}</span></h1></div><div class="actions">${button(watched?'remove-watch':'add-watch',watched?'移出追蹤':'加入追蹤','btn',watched?'check':'bookmark',attrs(stock.symbol))}${button('add-holding','加入持倉','btn primary','plus',attrs(stock.symbol))}</div></div>
+  ${[['quote','官方收盤價','clock'],['fundamentals','基本面','layers'],['news','最新新聞','file']].map(([key,label,ico])=>`<section class="card research-card">${cardHead(label,ico)}<div data-block="${key}" data-symbol="${stock.symbol}" aria-live="polite" class="block-body">資料載入中…</div></section>${key==='quote'?flowPanel(stock.venue,stock.symbol):''}`).join('')}`;
+}
+export const sourceDescription = `<p>${sampleNote}</p><p>標的名單依 ISIN 上市、上櫃股票與 ETF 主檔更新。收盤價保留報價幣別。法人市場總表以新臺幣元、個股明細以股呈現。</p><p>交易日以臺灣時間為準。收盤價與法人日報分別標示日期與官方原表；收盤報表超過三天會提示資料過期。</p>`;
+export const privacyDescription = '<p>登入時只使用預設模擬身分。顯示名稱、設定、帳戶、持倉和追蹤清單儲存在這台裝置的瀏覽器中。清除網站資料會一併移除清單。</p><p>請使用測試資料。此版本未連接券商、Google 或 Firebase，持倉不會傳送給行情供應商。</p>';
+export function settingsPage(data) {
+  return title('設定','管理個人資料、顯示時區與工作區設定。')+`<div class="two-col"><section class="card">${cardHead('個人資料','user')}<form id="settings-form" class="fields"><label for="display-name">顯示名稱</label><input id="display-name" name="displayName" required maxlength="60" value="${esc(data.profile.displayName)}"><label for="email">模擬帳號電子郵件</label><input id="email" readonly value="${esc(data.profile.email)}"><label for="timezone">顯示時區</label><select id="timezone" name="timezone">${zones.map(z=>`<option ${z===data.settings.timezone?'selected':''}>${z}</option>`).join('')}</select><small>基準顯示幣別為 TWD。</small><p class="form-error" role="alert"></p><button class="btn primary">儲存設定</button></form></section>
+  <div><section class="card">${cardHead('資料來源與更新','globe')}<div class="prose">${sourceDescription}</div></section><section class="card">${cardHead('登入狀態','shield')}<div class="prose"><p>目前以 ${esc(data.profile.displayName)} 登入。</p>${button('logout','登出工作區','btn','out')}</div></section></div></div>`;
+}
+const statusNames={close:'官方收盤價',success:'模擬資料',stale:'資料過期',cached:'快取資料',empty:'目前無資料',error:'讀取失敗'};
+export function marketView(section,result,zone,compact) {
+  const {status,data,asOf,message,lastSuccessAt}=result;
+  const badge=chip(statusNames[status],['cached','stale','error'].includes(status)?'amber':'');
+  const retry=button('retry','重試','text-btn');
+  const meta=`<small class="meta">${result.url?`<a href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">${esc(result.source)}原表</a>`:esc(result.source)} · ${dateTime(asOf || lastSuccessAt,zone)}${asOf?.length===10?' 交易日':asOf||lastSuccessAt?' · '+esc(zone):''}</small>`;
+  if(status==='error'||status==='empty') return `<div class="status-line">${badge} ${retry}</div>${message?'<small>'+esc(message)+'</small>':''}${status==='error'&&!lastSuccessAt?'':(lastSuccessAt?'<small>最後成功資料時間</small>':'')+meta}`;
+  const statusLine=`<div class="status-line">${badge}${status==='cached'||status==='stale'?retry:''}</div>`;
+  if(section==='quote') return `<div class="quote ${compact?'compact':''}"><b>${new Intl.NumberFormat('zh-TW',{maximumFractionDigits:6}).format(data.price)} <small>${esc(data.currency)}</small></b>${statusLine}</div>${meta}`;
+  if(section==='news') return statusLine+data.map(n=>{
+    const url=safeURL(n.url);
+    return `<article class="news"><div><small>${esc(n.source)} · ${dateTime(n.publishedAt,zone)}${n.precision==='date'?'（來源僅提供日期）':''}</small><h3>${esc(n.title)}</h3></div>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">原文 ${icon('external',15)}</a>`:''}</article>`;
+  }).join('')+meta;
+  const metrics=[['公司／基金名稱',data.name,''],['產業／類別',data.industry,''],['市值',data.marketCapitalization,' 億 TWD'],['每股盈餘 EPS',data.eps,' TWD'],['本益比',data.peRatio,' 倍'],['股價淨值比',data.pbRatio,' 倍'],['殖利率',data.dividendYield,' %']];
+  return statusLine+`<div class="metrics">${metrics.map(([label,val,unit])=>`<div><span>${label}</span><b>${val==null?'目前無資料':esc(typeof val==='number'?number(val):val)+unit}</b><small>${val==null?'資料未提供':'截至 '+dateTime(data.periodEnd)}</small></div>`).join('')}</div>`+meta;
+}

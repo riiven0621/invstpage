@@ -1,0 +1,51 @@
+name: Publish Northstar
+
+on:
+  push:
+    branches: [main]
+    paths: ['northstar/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+  schedule:
+    # Taiwan 16:20 and 19:20 on weekdays, after exchange reports are published.
+    - cron: '20 8,11 * * 1-5'
+
+concurrency:
+  group: northstar-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Refresh official market reports
+        if: github.event_name != 'push'
+        run: node northstar/scripts/sync-market.mjs
+        env:
+          REQUIRE_BOTH_EXCHANGES: 'true'
+      - name: Verify application
+        run: node --test northstar/tests/*.test.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: northstar/public
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: pages
+        uses: actions/deploy-pages@v4
