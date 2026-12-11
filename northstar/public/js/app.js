@@ -1,13 +1,18 @@
-import { createPersonalService,identities } from './services/personal.js';
+import {mountTrust} from './trust.js';
+import {loadResearch} from './services/research.js';
+import {loadQuote} from './services/live.js';
+import {mountTechnical} from './technical.js';
+import {currentUser,observeAuth,googleLogin,logout} from './services/auth.js';
+import { createPersonalService } from './services/personal.js';
 import { createMarketService } from './services/market.js';
-import { flowPanel } from './institutional.js';
+import { wireFlowDates,updateFlow } from './institutional.js';
 import { findInstrument } from './services/catalog.js';
 import { action,esc,icon,picker,wirePicker } from './ui.js';
 import { shell,loginPage,homePage,watchPage,stockPage,holdingsPage,settingsPage,marketView,pageName,sourceDescription,privacyDescription } from './pages.js';
 
 const app = document.querySelector('#app'), modal = document.querySelector('#modal');
-const personal = createPersonalService(localStorage,sessionStorage);
-const market = createMarketService({storage:localStorage,online:()=>navigator.onLine,
+const personal = createPersonalService(localStorage,currentUser);
+const market = createMarketService({storage:localStorage,liveQuote:loadQuote,research:loadResearch,online:()=>navigator.onLine,
   scenario:(section,symbol)=>{const query=new URLSearchParams(location.search);return (!query.has('symbol')||query.get('symbol')===symbol)?query.get('mock-'+section):null;}});
 let toastTimer, timezone='Asia/Taipei', returnFocus;
 function toast(message) {
@@ -46,10 +51,20 @@ function form(heading,fields,submitLabel,handler,danger=false) {
   });
 }
 async function loadSlot(el) {
-  el.textContent='資料載入中…';el.setAttribute('aria-busy','true');
+  if(el.getAttribute('aria-busy')==='true')return;
+  if(!el.children.length)el.textContent='資料載入中…';el.setAttribute('aria-busy','true');
   try {
     const result=await market.load(el.dataset.block,el.dataset.symbol);
-    if(el.isConnected) el.innerHTML=marketView(el.dataset.block,result,timezone,!!el.dataset.compact);
+    if(el.isConnected) {
+      const html=marketView(el.dataset.block,result,timezone,!!el.dataset.compact);
+      if(el.innerHTML!==html)el.innerHTML=html;
+      if(el.dataset.block==='quote' && result.data?.price!=null){
+        const old=Number(el.dataset.price),price=result.data.price;
+        if(Number.isFinite(old) && old!==price && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+          el.querySelector('.quote>b')?.animate([{backgroundColor:price>old?'#f9d9d9':'#cbe9dc'},{backgroundColor:'transparent'}],850);
+        el.dataset.price=price;
+      }
+    }
   } catch {
     el.innerHTML='資料暫時無法載入。 '+action('retry','重試','text-btn');
   } finally {el.removeAttribute('aria-busy');}
@@ -78,10 +93,20 @@ function render(focus=false) {
     }
     app.innerHTML=shell(page,data,view);
     wirePicker(document.querySelector('#global-search'),stock=>navigate('stock/'+stock.symbol));
+    document.querySelectorAll('.flow-panel').forEach(wireFlowDates);
+    document.querySelectorAll('[data-trust]').forEach(mountTrust);
     document.querySelectorAll('[data-block]').forEach(loadSlot);
+    const chart=document.querySelector('[data-technical]');
+    if(chart)mountTechnical(chart,id);
     if(focus) {document.querySelector('#main').focus({preventScroll:true});window.scrollTo(0,0);}
   } catch(error) {app.innerHTML=`<main class="boot"><h1>工作區暫時無法開啟</h1><p>${esc(readable(error))}</p>${action('reload','重試')}</main>`;}
 }
+function refreshQuotes(selector){
+  if(!document.hidden && navigator.onLine)document.querySelectorAll(selector).forEach(loadSlot);
+}
+setInterval(()=>refreshQuotes('[data-block="quote"]:not([data-compact])'),5000);
+setInterval(()=>refreshQuotes('[data-block="quote"][data-compact]'),30000);
+document.addEventListener('visibilitychange',()=>refreshQuotes('[data-block="quote"]'));
 function done(message,route) {
   closeDialog();
   if(route) navigate(route);else render();
@@ -141,13 +166,10 @@ document.addEventListener('click',async event=>{
       case 'privacy':dialog('隱私說明','<div class="prose">'+privacyDescription+'</div>');break;
       case 'source':dialog('資料來源與更新','<div class="prose">'+sourceDescription+'</div>');break;
       case 'login':
-        dialog('選擇模擬帳號',`<p class="modal-intro">每個帳號擁有獨立的研究清單。</p><div class="identities">${identities.map(u=>`<button type="button" class="identity" data-action="identity" data-uid="${u.uid}"><span class="avatar">${u.displayName[0]}</span><span><b>${u.displayName}</b><small>${u.email}</small></span></button>`).join('')}</div>`);break;
-      case 'identity':
-        if(modal.getAttribute('aria-busy')==='true')break;
-        modal.setAttribute('aria-busy','true');
-        try {await personal.signIn(button.dataset.uid);done('已登入個人工作區','home');} finally {modal.removeAttribute('aria-busy');}
+        button.disabled=true;
+        try {await googleLogin();} finally {button.disabled=false;}
         break;
-      case 'logout':personal.signOut();done('已登出','login');break;
+      case 'logout':await logout();break;
       case 'search':document.querySelector('#global-search').focus();break;
       case 'retry':await loadSlot(button.closest('[data-block]'));break;
       case 'add-account':accountForm();break;
@@ -176,10 +198,7 @@ document.addEventListener('change',event=>{
   if(!panel || !['flow-venue','flow-date'].includes(select.name))return;
   const venue=panel.querySelector('[name=flow-venue]')?.value||panel.dataset.venue;
   const day=select.name==='flow-date'?select.value:'';
-  const template=document.createElement('template');
-  template.innerHTML=flowPanel(venue,panel.dataset.stock,day);
-  const next=template.content.firstElementChild;
-  panel.replaceWith(next);next.querySelector('[name="'+select.name+'"]').focus();
+  updateFlow(panel,venue,day,select.name);
 });
 document.addEventListener('submit',async e=>{
   if(e.target.id!=='settings-form')return;
@@ -197,4 +216,10 @@ function updateConnection() {
   if(location.hash==='#/home'&&!modal.open)render();
 }
 window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
-render();
+observeAuth(()=>render(true)).catch(error=>{
+  app.innerHTML=loginPage();
+  const button=app.querySelector('[data-action="login"]');
+  button.disabled=true;
+  const note=app.querySelector('.privacy-note span');
+  note.textContent=error.message.includes('授權設定')?error.message:'無法連線到 Firebase 登入服務，請重新整理後再試。';
+});

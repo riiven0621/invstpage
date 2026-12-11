@@ -1,3 +1,5 @@
+import {archiveFlows} from './scripts/archive-flows.mjs';
+import {exchangeQuote} from './exchange-quote.js';
 import http from 'node:http';
 import { readFile,stat } from 'node:fs/promises';
 import { syncMarket } from './scripts/sync-market.mjs';
@@ -12,7 +14,7 @@ const updatePeriod=30*60*1000;
 async function refresh() {
   try {
     const current=await stat(path.join(root,'data/exchange.js')).catch(()=>null);
-    if(!current || Date.now()-current.mtimeMs>=updatePeriod)await syncMarket();
+    if(!current || Date.now()-current.mtimeMs>=updatePeriod){await syncMarket();await archiveFlows();}
   } catch(error) {console.error('官方資料暫未更新：',error.message);}
 }
 refresh();
@@ -20,6 +22,14 @@ setInterval(refresh,updatePeriod).unref();
 http.createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if(pathname==='/api/quote') {
+      try {
+        const quote=await exchangeQuote(new URL(req.url,'http://localhost').searchParams.get('symbol'));
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(JSON.stringify(quote));
+      } catch {res.writeHead(503);res.end();}
+      return;
+    }
     const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
     if (path.relative(root, file).startsWith('..') || !types[path.extname(file)]) throw Error();
     const bytes = await readFile(file);

@@ -7,7 +7,13 @@ import { safeURL,esc,dateTime } from '../public/js/ui.js';
 import { marketView } from '../public/js/pages.js';
 
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
-const repo=(db=memory())=>createPersonalService(db,memory(),null);
+function repo(db=memory()){
+  let user=null;
+  return {...createPersonalService(db,()=>user,null),
+    async signIn(uid){assert.ok(['demo-a','demo-b'].includes(uid));user={uid,displayName:uid,email:uid+'@example.test'};},
+    signOut(){user=null;}
+  };
+}
 function market(scenario,online=()=>true,storage=memory(),clock=()=>Date.parse(snapshotAt)) {
   return createMarketService({storage,online,scenario,clock,wait:async()=>{}});
 }

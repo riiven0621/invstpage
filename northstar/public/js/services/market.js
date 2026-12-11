@@ -37,13 +37,13 @@ function normalized(section, stock) {
 }
 
 // Test overrides are per section, per instrument, and consumed once so retry can recover.
-export function createMarketService({storage,online,scenario = () => null,wait = ms => new Promise(resolve => setTimeout(resolve,ms)),clock = Date.now}) {
+export function createMarketService({storage,online,liveQuote,research,scenario = () => null,wait = ms => new Promise(resolve => setTimeout(resolve,ms)),clock = Date.now}) {
   const used = new Set();
   const inFlight = new Map();
   async function fetchBlock(section,symbol) {
     const stock = findInstrument(symbol);
     if (!stock) throw Error('找不到此標的。');
-    const id = section + '.' + symbol, key = 'northstar.market.v2.' + id;
+    const id = section + '.' + symbol, key = (research && section!=='quote'?'northstar.research.v1.':'northstar.market.v2.') + id;
     let cached;
     try { cached = JSON.parse(storage.getItem(key)); } catch { /* Cache is optional. */ }
     const fault = used.has(id) ? null : scenario(section,symbol);
@@ -53,6 +53,31 @@ export function createMarketService({storage,online,scenario = () => null,wait =
       const code = !online() ? 'offline' : fault;
       if (cached && code === 'offline') return {...cached,status:'cached',message:errors[code]};
       return {status:'error',code,message:errors[code],lastSuccessAt:cached?.loadedAt ?? cached?.asOf,source};
+    }
+    if(section!=='quote' && research) {
+      if(fault==='empty')return {status:'empty',source:'FinMind'};
+      if(!fault && cached?.status==='success' && clock()-Date.parse(cached.loadedAt)<900000)return cached;
+      try {
+        const latest=await research(section,stock);
+        latest.loadedAt=new Date(clock()).toISOString();
+        if(fault==='stale')latest.status='stale';
+        if(latest.status==='partial' && cached?.status==='success')return {...cached,status:'cached'};
+        if(latest.status==='success')try {storage.setItem(key,JSON.stringify(latest));} catch {}
+        return latest;
+      } catch {
+        return cached?{...cached,status:'cached'}:{status:'error',source:'FinMind',message:'資料來源暫時無法連線，請稍後重試。'};
+      }
+    }
+    if(section==='quote' && liveQuote && !fault) {
+      try {
+        const latest=await liveQuote(stock);
+        if(cached?.data?.price && Date.parse(cached.asOf)>Date.parse(latest.asOf))return {...cached,status:'cached'};
+        try {storage.setItem(key,JSON.stringify(latest));} catch {}
+        return latest;
+      } catch {
+        if(cached?.data && Date.parse(cached.asOf)>Date.parse(snapshot[stock.venue].quotes.date+'T13:30:00+08:00'))
+          return {...cached,status:'cached'};
+      }
     }
     const data = fault === 'empty' ? null : normalized(section,stock);
     const quote=section==='quote';

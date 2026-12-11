@@ -1,11 +1,6 @@
 import { findInstrument } from './catalog.js';
 
-export const identities = [
-  {uid:'demo-a',displayName:'林以安',email:'yi.an@example.test'},
-  {uid:'demo-b',displayName:'陳昱寧',email:'yu.ning@example.test'}
-];
 export const zones = ['Asia/Taipei','Asia/Tokyo','Asia/Hong_Kong','America/New_York','Europe/London','UTC'];
-const sessionKey = 'northstar.session.v1';
 const now = () => new Date().toISOString();
 const requireValue = (ok, message) => { if (!ok) throw new Error(message); };
 const nameOf = value => {
@@ -30,10 +25,7 @@ export function validQuantity(input, stock) {
   return quantity;
 }
 
-// Session storage is tab-scoped. Only the authenticated repository picks the local data key.
-// This mock boundary is replaceable; actual access control belongs to Firestore Rules.
-export function createPersonalService(persistent, session, locks = globalThis.navigator?.locks) {
-  const current = () => identities.find(user => user.uid === session.getItem(sessionKey)) ?? null;
+export function createPersonalService(persistent,current,locks=globalThis.navigator?.locks) {
   const owner = () => {
     const user = current();
     requireValue(user, '請先登入工作區。');
@@ -44,7 +36,7 @@ export function createPersonalService(persistent, session, locks = globalThis.na
     const saved = persistent.getItem(key(user));
     if (saved !== null) return JSON.parse(saved);
     const at = now();
-    return {profile:{displayName:user.displayName,email:user.email,createdAt:at,updatedAt:at},
+    return {profile:{displayName:user.displayName||user.email||"Google 使用者",email:user.email,createdAt:at,updatedAt:at},
       settings:{timezone:'Asia/Taipei',locale:'zh-TW',createdAt:at,updatedAt:at}, accounts:[],watchlist:[]};
   };
   async function change(fn) {
@@ -60,13 +52,6 @@ export function createPersonalService(persistent, session, locks = globalThis.na
   }
   return {
     current,
-    async signIn(uid) {
-      const user = identities.find(item => item.uid === uid);
-      requireValue(user, '請選擇可用的模擬身分。');
-      session.setItem(sessionKey, uid);
-      try { await change(() => {}); } catch (error) { session.removeItem(sessionKey); throw error; }
-    },
-    signOut() { session.removeItem(sessionKey); },
     read() { return load(owner()); },
     saveSettings(displayName, timezone) {
       return change(data => {

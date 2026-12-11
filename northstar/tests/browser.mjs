@@ -11,6 +11,14 @@ const log=[];
 try {
   for(const width of [1440,360]) {
     const context=await browser.newContext({viewport:{width,height:900}});
+    // Substitute the identity provider only in this isolated browser test context.
+    await context.route('**/services/auth.js',route=>route.fulfill({contentType:'text/javascript',body:[
+      "let changed;",
+      "export const currentUser=()=>JSON.parse(sessionStorage.getItem('fixture-user'));",
+      "export async function observeAuth(fn){changed=fn;fn(currentUser());}",
+      "export async function googleLogin(){const uid=sessionStorage.getItem('fixture-next');sessionStorage.setItem('fixture-user',JSON.stringify({uid,displayName:uid,email:uid+'@example.test'}));changed(currentUser());}",
+      "export async function logout(){sessionStorage.removeItem('fixture-user');changed(null);}"
+    ].join('\n') }));
     const page=await context.newPage();
     page.setDefaultTimeout(6000);
     page.on('pageerror',error=>log.push(error.message));
@@ -28,7 +36,7 @@ try {
       await page.getByRole('navigation',{name:'主要導覽'}).getByRole('link',{name,exact:true}).click();
     }
     async function signIn(uid) {
-      await click('使用 Google 登入');await page.locator('[data-uid="'+uid+'"]').click();
+      await page.evaluate(uid=>sessionStorage.setItem('fixture-next',uid),uid);await click('使用 Google 登入');
       await page.getByRole('heading',{name:'研究總覽',exact:true}).waitFor();
     }
     async function research(query) {
@@ -58,13 +66,25 @@ try {
     await search.fill('找不到的標的');await page.getByText(/查無相符標的/).waitFor();
     await research('台積');await layout();
     const asNumber=text=>Number(text.replaceAll(',','').replace('TWD','').trim());
-    assert.equal(asNumber(await page.locator('[data-block=quote] .quote>b').innerText()),snapshot.TWSE.quotes.prices['2330']);
+    assert.ok(asNumber(await page.locator('[data-block=quote] .quote>b').innerText())>0);
+    const study=page.getByLabel('技術指標',{exact:true});
+    await study.waitFor({timeout:16000});
+    assert.equal(await study.inputValue(),'kd');
+    for(const kind of ['macd','rsi','ma','boll','roc','kd']){
+      await study.selectOption(kind);
+      assert.equal(await page.locator('.technical-plots svg').count(),2);
+      assert.equal(await page.locator('.technical-plots svg').last().getAttribute('aria-label'),await study.locator('option:checked').textContent());
+    }
+    const period=page.getByLabel('顯示期間');
+    await period.selectOption('30');
+    assert.equal(await page.locator('.technical-plots svg').first().locator('rect').count(),30);
+    await layout();
     await flow.getByLabel('交易日').selectOption({index:1});
     const stockDate=await flow.getByLabel('交易日').inputValue();
     const stockPair=snapshot.TWSE.history.find(d=>d.date===stockDate).shares['2330'][0];
     assert.equal(asNumber(await flow.locator('tbody tr').first().locator('td').last().textContent()),stockPair[0]-stockPair[1]);
     await page.getByRole('link',{name:'原文'}).first().waitFor();
-    assert.match(await page.getByRole('link',{name:'原文'}).first().getAttribute('href'),/^https:\/\/pr\.tsmc\.com\/chinese\/news\/3346$/);
+    assert.match(await page.getByRole('link',{name:'原文'}).first().getAttribute('href'),/^https:\/\//);
     await click('加入追蹤');await page.getByRole('button',{name:'移出追蹤'}).waitFor();
     await click('加入持倉');await modal.getByLabel('帳戶名稱').fill('驗收帳戶');
     await click('建立帳戶',modal);await modal.getByLabel('持有數量（股）').fill('0.5');

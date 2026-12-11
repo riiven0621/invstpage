@@ -12,21 +12,21 @@ const title = (heading,text,actions='') => `<header class="page-title"><div><h1>
 const cardHead = (label,ico,extra='') => `<header class="card-head"><h2><span class="iconbox">${icon(ico)}</span>${esc(label)}</h2>${extra}</header>`;
 const attrs = (symbol,account='') => `data-symbol="${esc(symbol)}" data-account="${esc(account)}"`;
 const quoteSlot = symbol => `<div class="quote-slot" data-block="quote" data-symbol="${esc(symbol)}" data-compact="1" aria-live="polite">行情載入中…</div>`;
-const sampleNote = '收盤價與三大法人統計採證交所、櫃買中心公告。基本面使用獨立標示的測試樣本，新聞原文連至發行機構網站。';
+const sampleNote = '個股頁每 5 秒查詢最新成交，清單每 30 秒更新一次，依來源可能延遲。日 K 與技術指標 使用 FinMind 已公布日線。收盤價與三大法人統計採證交所、櫃買中心公告。基本面依標的列出資料日期與來源。個股新聞由 FinMind 彙整並連結原文。';
 export function loginPage() {
-  return `<div class="entry"><header class="entry-head">${brand}${hint('模擬帳號','layers')}</header>
+  return `<div class="entry"><header class="entry-head">${brand}${hint('Google 帳號','layers')}</header>
   <main class="entry-main"><section class="atlas-panel"><div class="atlas-title"><p class="overline">TAIWAN EQUITY RESEARCH</p><h1>台股研究工作區</h1><p>查閱台股行情、基本面與新聞，<br>整理你的追蹤標的與持倉。</p></div>
   <img class="atlas-image" src="./assets/taiwan-atlas.svg" alt="" width="520" height="370"><div class="atlas-legend"><span><i></i>台灣市場</span><span>TWSE / TPEx</span></div></section>
-  <section class="entry-form"><div class="form-wrap"><span class="entry-icon">${icon('wallet',29)}</span><h2>登入工作區</h2><p>選擇模擬帳號，開啟你的個人研究空間。</p>
+  <section class="entry-form"><div class="form-wrap"><span class="entry-icon">${icon('wallet',29)}</span><h2>登入工作區</h2><p>使用 Google 帳號登入，開啟你的個人研究空間。</p>
   <button class="google" data-action="login"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><path fill="#4285f4" d="M22.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h6a5.2 5.2 0 0 1-2.2 3.4v2.8h3.6c2.1-1.9 3.2-4.7 3.2-8.1Z"/><path fill="#34a853" d="M12 23c3 0 5.5-1 7.4-2.7l-3.6-2.8c-1 .6-2.2.9-3.8.9a6.7 6.7 0 0 1-6.3-4.6H2v2.9A11 11 0 0 0 12 23Z"/><path fill="#fbbc05" d="M5.7 13.8a6.9 6.9 0 0 1 0-3.6v-3H2a11.1 11.1 0 0 0 0 9.5Z"/><path fill="#ea4335" d="M12 5.6c1.7 0 3.1.6 4.3 1.7l3.2-3.1A10.7 10.7 0 0 0 12 1 11 11 0 0 0 2 7.3l3.7 2.9A6.7 6.7 0 0 1 12 5.6Z"/></svg>使用 Google 登入</button>
-  <div class="privacy-note">${icon('shield',19)}<span>此版本使用模擬登入，無須提供 Google 密碼。個人清單儲存在此瀏覽器。</span></div></div></section></main>
+  <div class="privacy-note">${icon('shield',19)}<span>身分驗證由 Google 與 Firebase 提供。個人清單儲存在此瀏覽器。</span></div></div></section></main>
   <footer class="entry-foot"><span>Northstar · 台股投資組合與研究平台</span><nav aria-label="使用說明">${button('privacy','隱私說明','text-btn')}<span>／</span>${button('source','資料來源','text-btn')}</nav></footer></div>`;
 }
 export function shell(page,data,body) {
   const nav=navItems.map(([key,label,ico])=>`<a href="#/${key}" ${key===page?'aria-current="page"':''}>${icon(ico)}${label}</a>`).join('');
   return `<a class="skip" href="#main">跳至主要內容</a><div class="workspace"><aside id="sidebar"><a href="#/home" class="brand-link" aria-label="Northstar 研究總覽">${brand}</a><p class="side-caption">台股研究工作區</p><nav aria-label="主要導覽">${nav}</nav>
-  <div class="side-user"><span class="avatar">${esc([...data.profile.displayName][0])}</span><div><b>${esc(data.profile.displayName)}</b><small>模擬帳號</small></div></div></aside>
-  <div class="work"><header class="top"><button class="mobile-menu" aria-label="開啟導覽" aria-controls="sidebar" aria-expanded="false" data-action="menu">${icon('menu')}</button><span class="crumb">工作區 <i>/</i> <b>${pageName(page)}</b></span><div class="top-search">${picker('全站搜尋','global-search','搜尋台股代碼或名稱')}</div>${hint('模擬帳號','layers')}</header>
+  <div class="side-user"><span class="avatar">${esc([...data.profile.displayName][0])}</span><div><b>${esc(data.profile.displayName)}</b><small>Google 帳號</small></div></div></aside>
+  <div class="work"><header class="top"><button class="mobile-menu" aria-label="開啟導覽" aria-controls="sidebar" aria-expanded="false" data-action="menu">${icon('menu')}</button><span class="crumb">工作區 <i>/</i> <b>${pageName(page)}</b></span><div class="top-search">${picker('全站搜尋','global-search','搜尋台股代碼或名稱')}</div>${hint('Google 帳號','layers')}</header>
   <main id="main" tabindex="-1">${body}</main><footer class="work-foot"><span>Northstar · 台股研究工作區</span><span>${esc(data.settings.timezone)} · TWD</span></footer></div></div>`;
 }
 const trackedEmpty = () => empty('bookmark','還沒有追蹤標的','使用上方全站搜尋，在研究頁將標的加入追蹤。');
@@ -59,27 +59,33 @@ export function holdingsPage(data,accountId) {
 export function stockPage(stock,data) {
   const watched=data.watchlist.some(w=>w.symbol===stock.symbol);
   return `<div class="stock-title"><div>${chip(stock.exchange+' · '+stock.category)}<h1>${esc(stock.name)} <span>${stock.symbol}</span></h1></div><div class="actions">${button(watched?'remove-watch':'add-watch',watched?'移出追蹤':'加入追蹤','btn',watched?'check':'bookmark',attrs(stock.symbol))}${button('add-holding','加入持倉','btn primary','plus',attrs(stock.symbol))}</div></div>
-  ${[['quote','官方收盤價','clock'],['fundamentals','基本面','layers'],['news','最新新聞','file']].map(([key,label,ico])=>`<section class="card research-card">${cardHead(label,ico)}<div data-block="${key}" data-symbol="${stock.symbol}" aria-live="polite" class="block-body">資料載入中…</div></section>${key==='quote'?flowPanel(stock.venue,stock.symbol):''}`).join('')}`;
+  ${[['quote','最新成交價','clock'],['fundamentals','基本面','layers'],['news','最新新聞','file']].map(([key,label,ico])=>`<section class="card research-card">${cardHead(label,ico,key==='news'?`<a href="https://news.google.com/search?q=${encodeURIComponent(stock.symbol+' '+stock.name)}&amp;hl=zh-TW&amp;gl=TW&amp;ceid=TW%3Azh-Hant" target="_blank" rel="noopener noreferrer">搜尋更多報導</a>`:'')}<div data-block="${key}" data-symbol="${stock.symbol}" aria-live="polite" class="block-body">資料載入中…</div></section>${key==='quote'?'<section class="card research-card"><h2>技術分析</h2><div data-technical>日線載入中…</div></section>'+flowPanel(stock.venue,stock.symbol)+`<section class="card research-card"><h2>投信交易明細</h2><div data-trust data-venue="${stock.venue}" data-symbol="${esc(stock.symbol)}">讀取中…</div></section>`:''}`).join('')}`;
 }
 export const sourceDescription = `<p>${sampleNote}</p><p>標的名單依 ISIN 上市、上櫃股票與 ETF 主檔更新。收盤價保留報價幣別。法人市場總表以新臺幣元、個股明細以股呈現。</p><p>交易日以臺灣時間為準。收盤價與法人日報分別標示日期與官方原表；收盤報表超過三天會提示資料過期。</p>`;
-export const privacyDescription = '<p>登入時只使用預設模擬身分。顯示名稱、設定、帳戶、持倉和追蹤清單儲存在這台裝置的瀏覽器中。清除網站資料會一併移除清單。</p><p>請使用測試資料。此版本未連接券商、Google 或 Firebase，持倉不會傳送給行情供應商。</p>';
+export const privacyDescription = '<p>登入使用 Firebase 驗證的 Google 身分。顯示名稱、設定、帳戶、持倉和追蹤清單儲存在這台裝置的瀏覽器中。清除網站資料會一併移除清單。</p><p>持倉與追蹤清單依登入帳戶儲存在本機瀏覽器。</p>';
 export function settingsPage(data) {
-  return title('設定','管理個人資料、顯示時區與工作區設定。')+`<div class="two-col"><section class="card">${cardHead('個人資料','user')}<form id="settings-form" class="fields"><label for="display-name">顯示名稱</label><input id="display-name" name="displayName" required maxlength="60" value="${esc(data.profile.displayName)}"><label for="email">模擬帳號電子郵件</label><input id="email" readonly value="${esc(data.profile.email)}"><label for="timezone">顯示時區</label><select id="timezone" name="timezone">${zones.map(z=>`<option ${z===data.settings.timezone?'selected':''}>${z}</option>`).join('')}</select><small>基準顯示幣別為 TWD。</small><p class="form-error" role="alert"></p><button class="btn primary">儲存設定</button></form></section>
+  return title('設定','管理個人資料、顯示時區與工作區設定。')+`<div class="two-col"><section class="card">${cardHead('個人資料','user')}<form id="settings-form" class="fields"><label for="display-name">顯示名稱</label><input id="display-name" name="displayName" required maxlength="60" value="${esc(data.profile.displayName)}"><label for="email">Google 帳號電子郵件</label><input id="email" readonly value="${esc(data.profile.email)}"><label for="timezone">顯示時區</label><select id="timezone" name="timezone">${zones.map(z=>`<option ${z===data.settings.timezone?'selected':''}>${z}</option>`).join('')}</select><small>基準顯示幣別為 TWD。</small><p class="form-error" role="alert"></p><button class="btn primary">儲存設定</button></form></section>
   <div><section class="card">${cardHead('資料來源與更新','globe')}<div class="prose">${sourceDescription}</div></section><section class="card">${cardHead('登入狀態','shield')}<div class="prose"><p>目前以 ${esc(data.profile.displayName)} 登入。</p>${button('logout','登出工作區','btn','out')}</div></section></div></div>`;
 }
-const statusNames={close:'官方收盤價',success:'模擬資料',stale:'資料過期',cached:'快取資料',empty:'目前無資料',error:'讀取失敗'};
+const statusNames={recentTrade:'近期成交',lastTrade:'最後成交',close:'官方收盤價',success:'已更新',partial:'部分來源暫時無法讀取',stale:'資料過期',cached:'快取資料',empty:'目前無資料',error:'讀取失敗'};
 export function marketView(section,result,zone,compact) {
   const {status,data,asOf,message,lastSuccessAt}=result;
   const badge=chip(statusNames[status],['cached','stale','error'].includes(status)?'amber':'');
   const retry=button('retry','重試','text-btn');
-  const meta=`<small class="meta">${result.url?`<a href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">${esc(result.source)}原表</a>`:esc(result.source)} · ${dateTime(asOf || lastSuccessAt,zone)}${asOf?.length===10?' 交易日':asOf||lastSuccessAt?' · '+esc(zone):''}</small>`;
+  const meta=`<small class="meta">${result.url?`<a href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">${esc(result.source)}</a>`:esc(result.source)} · ${dateTime(asOf || lastSuccessAt,zone)}${asOf?.length===10?' 交易日':asOf||lastSuccessAt?' · '+esc(zone):''}</small>`;
   if(status==='error'||status==='empty') return `<div class="status-line">${badge} ${retry}</div>${message?'<small>'+esc(message)+'</small>':''}${status==='error'&&!lastSuccessAt?'':(lastSuccessAt?'<small>最後成功資料時間</small>':'')+meta}`;
-  const statusLine=`<div class="status-line">${badge}${status==='cached'||status==='stale'?retry:''}</div>`;
-  if(section==='quote') return `<div class="quote ${compact?'compact':''}"><b>${new Intl.NumberFormat('zh-TW',{maximumFractionDigits:6}).format(data.price)} <small>${esc(data.currency)}</small></b>${statusLine}</div>${meta}`;
+  const statusLine=`<div class="status-line">${badge}${['cached','stale','partial'].includes(status)?retry:''}</div>`;
+  if(section==='quote') {
+    const change=Number((data.price-data.previousClose).toFixed(6));
+    const signed=(n,digits)=>new Intl.NumberFormat('zh-TW',{signDisplay:'exceptZero',maximumFractionDigits:digits}).format(n);
+    const reference=data.previousClose>0?`<span class="quote-delta ${change>0?'rise':change<0?'fall':''}">漲跌 ${signed(change,6)}（${signed(100*change/data.previousClose,2)}%）</span>${compact?'':`<small>昨收參考價 ${number(data.previousClose)}</small>`}`:compact?'':'<small>缺少昨收參考價，無法計算漲跌。</small>';
+    return `<div class="quote ${compact?'compact':''}"><b>${new Intl.NumberFormat('zh-TW',{maximumFractionDigits:6}).format(data.price)} <small>${esc(data.currency)}</small></b>${reference}${statusLine}</div>${meta}`;
+  }
   if(section==='news') return statusLine+data.map(n=>{
     const url=safeURL(n.url);
     return `<article class="news"><div><small>${esc(n.source)} · ${dateTime(n.publishedAt,zone)}${n.precision==='date'?'（來源僅提供日期）':''}</small><h3>${esc(n.title)}</h3></div>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">原文 ${icon('external',15)}</a>`:''}</article>`;
   }).join('')+meta;
+  if(data.metrics)return statusLine+'<div class="metrics">'+data.metrics.map(([label,value,unit,date,source])=>`<div><span>${esc(label)}</span><b>${esc(typeof value==='number'?number(value):value)}${esc(unit)}</b><small>${esc(source||'FinMind')} · ${dateTime(date)}</small></div>`).join('')+'</div>';
   const metrics=[['公司／基金名稱',data.name,''],['產業／類別',data.industry,''],['市值',data.marketCapitalization,' 億 TWD'],['每股盈餘 EPS',data.eps,' TWD'],['本益比',data.peRatio,' 倍'],['股價淨值比',data.pbRatio,' 倍'],['殖利率',data.dividendYield,' %']];
   return statusLine+`<div class="metrics">${metrics.map(([label,val,unit])=>`<div><span>${label}</span><b>${val==null?'目前無資料':esc(typeof val==='number'?number(val):val)+unit}</b><small>${val==null?'資料未提供':'截至 '+dateTime(data.periodEnd)}</small></div>`).join('')}</div>`+meta;
 }

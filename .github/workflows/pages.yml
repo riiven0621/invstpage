@@ -31,6 +31,9 @@ jobs:
         run: node northstar/scripts/sync-market.mjs
         env:
           REQUIRE_BOTH_EXCHANGES: 'true'
+      - name: Update annual institutional archive
+        if: github.event_name != 'push'
+        run: node northstar/scripts/archive-flows.mjs
       - name: Verify application
         run: node --test northstar/tests/*.test.js
       - uses: actions/upload-pages-artifact@v3

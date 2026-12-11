@@ -266,3 +266,16 @@ dialog::backdrop {background:#102e36a8}
 @media(prefers-reduced-motion:no-preference) {
   .btn,.google,.stat,.identity,#sidebar a {transition:background .14s,border-color .14s}
 }
+
+[data-technical] select { width:auto; margin-left:.4rem; }
+.technical-plots svg { display:block; width:100%; margin:.4rem 0 1rem; }
+.technical-plots text { font:11px system-ui,sans-serif; fill:#425758; }
+.technical-plots h3 { margin:.8rem 0 .2rem; }
+
+.quote-delta { font-variant-numeric:tabular-nums; font-weight:650; }
+.quote-delta.rise { color:#a52c34; }
+.quote-delta.fall { color:#107052; }
+.technical-plots svg { touch-action:pan-y; cursor:grab; user-select:none; }
+.technical-plots.is-dragging svg { cursor:grabbing; }
+.chart-navigation { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.chart-navigation input { flex:1 1 9rem; width:auto; }
