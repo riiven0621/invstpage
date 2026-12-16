@@ -6,7 +6,7 @@ import { createMarketService } from './services/market.js';
 import { wireFlowDates,updateFlow } from './institutional.js';
 import { findInstrument,refreshSnapshot } from './services/catalog.js';
 import { action,esc,flashPrice,icon,picker,wirePicker } from './ui.js';
-import { shell,loginPage,homePage,watchPage,stockPage,holdingsPage,settingsPage,marketView,pageName,sourceDescription,privacyDescription } from './pages.js';
+import { shell,loginPage,homePage,watchPage,stockPage,holdingsPage,holdingsTotalView,settingsPage,marketView,pageName,sourceDescription,privacyDescription } from './pages.js';
 
 const app = document.querySelector('#app'), modal = document.querySelector('#modal');
 let personal, startupError, futuresChartMode='line';
@@ -78,6 +78,21 @@ async function loadSlot(el) {
     el.innerHTML='資料暫時無法載入。 '+action('retry','重試','text-btn');
   } finally {el.removeAttribute('aria-busy');}
 }
+async function refreshHoldingsTotal() {
+  const panel=document.querySelector('[data-holdings-total]');
+  if (!panel || panel.getAttribute('aria-busy')==='true') return;
+  const holdings=personal.read().accounts.flatMap(account=>account.holdings);
+  const symbols=new Set(holdings.filter(holding=>holding.buyPrice>0).map(holding=>holding.symbol));
+  panel.setAttribute('aria-busy','true');
+  try {
+    const quotes=await Promise.all([...symbols].map(async symbol=>[
+      symbol,await market.load('quote',symbol).catch(()=>null)
+    ]));
+    if (!panel.isConnected) return;
+    const html=holdingsTotalView(holdings,new Map(quotes));
+    if (panel.innerHTML!==html) panel.innerHTML=html;
+  } finally {panel.removeAttribute('aria-busy');}
+}
 function render(focus=false) {
   closeDialog();
   try {
@@ -109,6 +124,7 @@ function render(focus=false) {
     wirePicker(document.querySelector('#global-search'),stock=>navigate('stock/'+stock.symbol));
     document.querySelectorAll('.flow-panel').forEach(wireFlowDates);
     document.querySelectorAll('[data-block]').forEach(loadSlot);
+    refreshHoldingsTotal();
     const chart=document.querySelector('[data-technical]');
     if(chart)mountTechnical(chart,id);
     const futures=document.querySelector('[data-futures]');
@@ -123,8 +139,14 @@ function refreshQuotes(selector){
   if(!document.hidden && navigator.onLine)document.querySelectorAll(selector).forEach(loadSlot);
 }
 setInterval(()=>refreshQuotes('[data-block="quote"]:not([data-compact])'),5000);
-setInterval(()=>refreshQuotes('[data-block="quote"][data-compact]'),30000);
-document.addEventListener('visibilitychange',()=>refreshQuotes('[data-block="quote"]'));
+setInterval(()=>{
+  refreshQuotes('[data-block="quote"][data-compact]');
+  if (!document.hidden && navigator.onLine) refreshHoldingsTotal();
+},30000);
+document.addEventListener('visibilitychange',()=>{
+  refreshQuotes('[data-block="quote"]');
+  if (!document.hidden && navigator.onLine) refreshHoldingsTotal();
+});
 let checkingSnapshot = false, marketViewPending = false;
 function refreshFutures(){
   const panel=document.querySelector('[data-futures]');
@@ -234,7 +256,13 @@ document.addEventListener('click',async event=>{
         break;
       case 'logout':await personal.signOut();done('已登出','login');break;
       case 'search':document.querySelector('#global-search').focus();break;
-      case 'retry':await loadSlot(button.closest('[data-block]'));break;
+      case 'retry':{
+        const slot=button.closest('[data-block]');
+        const request=loadSlot(slot);
+        if (slot.dataset.holdingQuantity) refreshHoldingsTotal();
+        await request;
+        break;
+      }
       case 'retry-futures':await loadFutures(button.closest('[data-futures]'));break;
       case 'futures-mode':
         futuresChartMode=button.dataset.mode;
@@ -280,6 +308,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('hashchange',()=>render(true));
 function updateConnection() {
   document.querySelectorAll('[data-block]').forEach(loadSlot);
+  refreshHoldingsTotal();
   if(navigator.onLine) {
     refreshPublishedMarket();
     refreshFutures();

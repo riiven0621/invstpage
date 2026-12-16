@@ -50,7 +50,8 @@ export function watchPage(data) {
 }
 export function holdingsPage(data,accountId) {
   const account=data.accounts.find(a=>a.id===accountId) || data.accounts[0];
-  const head=title('我的持倉','依帳戶管理台股標的與持有股數。',button('add-account','建立帳戶','btn primary','plus'));
+  const head=title('我的持倉','依帳戶管理台股標的與持有股數。',button('add-account','建立帳戶','btn primary','plus'))+
+    `<section class="card holdings-summary">${cardHead('未實現損益合計','wallet',chip('全部帳戶'))}<div data-holdings-total aria-live="polite">正在計算持倉損益…</div></section>`;
   if(!account) return head+'<section class="card">'+holdingsEmpty(false)+'</section>';
   return head+`<div class="accounts-layout"><section class="card account-list">${cardHead('帳戶列表','layers',chip(data.accounts.length+' 個'))}${data.accounts.map(a=>`<a href="#/holdings/${a.id}" ${a.id===account.id?'aria-current="true"':''}><strong>${esc(a.name)}</strong><small>${a.status==='archived'?'已封存':'使用中'} · ${a.holdings.length} 筆持倉</small></a>`).join('')}</section>
   <section class="card"><div class="account-head"><div>${chip(account.status==='active'?'使用中':'已封存')}<h2>${esc(account.name)}</h2></div><div class="actions">${button('edit-account','編輯','text-btn','edit',attrs('',account.id))}${account.status==='active'?button('archive','封存','text-btn','archive',attrs('',account.id)):''}${button('delete-account','刪除','text-btn danger','trash',attrs('',account.id))}</div></div>
@@ -113,15 +114,40 @@ function monthlyTable(rows) {
 }
 const unitPrice = new Intl.NumberFormat('zh-TW',{maximumFractionDigits:6});
 const signedReturn = new Intl.NumberFormat('zh-TW',{signDisplay:'exceptZero',minimumFractionDigits:2,maximumFractionDigits:2});
+function holdingProfit({buyPrice,quantity}, quote) {
+  return Number((quote.price-buyPrice).toFixed(6))*quantity;
+}
 function holdingReturn(holding, quote) {
   if (!holding) return '';
-  const {buyPrice,quantity} = holding;
-  if (!(buyPrice > 0)) return '<small class="holding-return">未實現損益 · 請在編輯持倉補填買入均價</small>';
+  if (!(holding.buyPrice > 0)) return '<small class="holding-return">未實現損益 · 請在編輯持倉補填買入均價</small>';
   if (!(quote?.price > 0)) return '<small class="holding-return">未實現損益 · 目前無可用報價</small>';
-  const difference = Number((quote.price - buyPrice).toFixed(6));
-  const profit = difference * quantity;
-  const rate = 100 * difference / buyPrice;
+  const profit = holdingProfit(holding,quote);
+  const rate = 100*profit/(holding.quantity*holding.buyPrice);
   return `<small class="holding-return">未實現損益 <strong class="${changeTone(profit)}">${signedReturn.format(profit)} ${esc(quote.currency)}（${signedReturn.format(rate)}%）</strong></small>`;
+}
+
+export function holdingsTotalView(holdings,quotes) {
+  if (!holdings.length) return '<p>目前沒有持倉。</p>';
+  const totals=new Map();
+  let missingCost=0, missingQuote=0, unknownCurrency=0, included=0, oldQuote=false;
+  for (const holding of holdings) {
+    if (!(holding.buyPrice>0)) {missingCost++;continue;}
+    const result=quotes.get(holding.symbol), quote=result?.data;
+    if (!(quote?.price>0)) {missingQuote++;continue;}
+    if (!/^[A-Z]{3}$/.test(quote.currency)) {unknownCurrency++;continue;}
+    totals.set(quote.currency,(totals.get(quote.currency) ?? 0)+holdingProfit(holding,quote));
+    included++;
+    oldQuote ||= ['cached','stale'].includes(result.status);
+  }
+  const detail=[`已計入 ${included}／${holdings.length} 筆`];
+  if (missingCost) detail.push(`${missingCost} 筆缺買入均價`);
+  if (missingQuote) detail.push(`${missingQuote} 筆無可用報價`);
+  if (unknownCurrency) detail.push(`${unknownCurrency} 筆報價幣別待確認`);
+  if (oldQuote) detail.push('部分使用快取或延遲報價');
+  const amounts=[...totals].sort(([a],[b])=>(a!=='TWD')-(b!=='TWD') || a.localeCompare(b));
+  return `<div class="holdings-total-values">${amounts.length ? amounts.map(([currency,profit])=>
+    `<strong class="${changeTone(profit)}">${signedReturn.format(profit)} <small>${currency}</small></strong>`).join('') :
+    '<strong>暫無可計算損益</strong>'}</div><small>${detail.join(' · ')}</small>`;
 }
 export function marketView(section,result,zone,compact,holding) {
   const {status,data,asOf,message,lastSuccessAt}=result;

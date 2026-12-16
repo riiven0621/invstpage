@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createPersonalService,validQuantity } from '../public/js/services/personal.js';
 import { createMarketService,delayedClose,snapshotAt } from '../public/js/services/market.js';
 import { normalizeFuturesSession } from '../exchange-futures.js';
-import { futuresDailyBars } from '../public/js/technical.js';
+import { futuresDailyBars,loadPriceHistory } from '../public/js/technical.js';
 import { catalog,searchInstruments,findInstrument,snapshot } from '../public/js/services/catalog.js';
 import { safeURL,esc,dateTime } from '../public/js/ui.js';
-import { marketView } from '../public/js/pages.js';
+import { holdingsTotalView,marketView } from '../public/js/pages.js';
 import { buildFinancialReport,buildMonthlyRevenue } from '../public/js/services/research.js';
 
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
@@ -41,6 +41,44 @@ test('持倉損益以買入均價、股數和當筆報價計算',()=>{
   assert.match(quote(100),/<strong class="">0\.00 TWD（0\.00%）/);
   assert.match(marketView('quote',{status:'empty'},'Asia/Taipei',true,holding),/目前無可用報價/);
   assert.match(marketView('quote',{status:'empty'},'Asia/Taipei',true,{quantity:10}),/補填買入均價/);
+});
+
+test('損益合計包含各帳戶部位，按幣別合計並揭露缺資料',()=>{
+  const holdings=[
+    {symbol:'2330',buyPrice:100,quantity:10},
+    {symbol:'2330',buyPrice:140,quantity:2},
+    {symbol:'2222',buyPrice:12,quantity:3},
+    {symbol:'0050',buyPrice:40,quantity:1},
+    {symbol:'0077',buyPrice:40,quantity:3},
+    {symbol:'1234',quantity:1}
+  ];
+  const quotes=new Map([
+    ['2330',{data:{price:110,currency:'TWD'}}],
+    ['2222',{status:'cached',data:{price:10,currency:'USD'}}],
+    ['0077',{data:{price:44,currency:'外幣（幣別待確認）'}}]
+  ]);
+  const html=holdingsTotalView(holdings,quotes);
+  assert.match(html,/net-buy">\+40\.00 <small>TWD/);
+  assert.match(html,/net-sell">-6\.00 <small>USD/);
+  assert.match(html,/3／6 筆.*1 筆缺買入均價.*1 筆無可用報價.*1 筆報價幣別待確認.*快取/);
+  assert.match(holdingsTotalView([],quotes),/目前沒有持倉/);
+});
+
+test('個股日 K 從供應商最早日期取得並保留早期有效 K 棒',async()=>{
+  const symbol='2330';
+  const bar=date=>({date,stock_id:symbol,open:30,max:32,min:28,close:31});
+  const fetchData=async url=>{
+    const params=new URL(url).searchParams;
+    assert.equal(params.get('dataset'),'TaiwanStockPrice');
+    assert.equal(params.get('data_id'),symbol);
+    assert.equal(params.get('start_date'),'1994-10-01');
+    return {ok:true,json:async()=>({status:200,data:[
+      bar('2026-10-08'),bar('1994-10-01'),{...bar('1994-10-02'),open:0}
+    ]})};
+  };
+  const rows=await loadPriceHistory(symbol,fetchData);
+  assert.deepEqual(rows.map(row=>row.date),['1994-10-01','2026-10-08']);
+  assert.strictEqual(await loadPriceHistory(symbol,()=>{throw Error('應沿用快取');}),rows);
 });
 
 test('財報用相同期別計算毛利率、營益率、ROE 與負債比率',()=>{

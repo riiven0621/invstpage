@@ -1,4 +1,5 @@
 const cache=new Map();
+const inFlight=new Map();
 const mountedCharts=new WeakMap();
 const number=new Intl.NumberFormat('zh-TW',{maximumFractionDigits:2});
 const validBar = ({open,high,low,close}) => [open,high,low,close].every(n=>Number.isFinite(n)&&n>0)
@@ -21,17 +22,16 @@ export function futuresDailyBars(rows) {
   });
 }
 
-async function history(symbol) {
-  const saved=cache.get(symbol);
-  if(saved && Date.now()-saved.time<900000)return saved.rows;
+async function fetchHistory(symbol,saved,fetchData) {
   const futures=symbol==='TX';
-  const start=new Date(Date.now()-(futures?260:3*365)*86400000).toISOString().slice(0,10);
+  const start=futures ? new Date(Date.now()-260*86400000).toISOString().slice(0,10)
+    : saved?.rows.at(-1).date ?? '1994-10-01';
   const params=new URLSearchParams({dataset:futures?'TaiwanFuturesDaily':'TaiwanStockPrice',data_id:symbol,start_date:start});
-  const response=await fetch('https://api.finmindtrade.com/api/v4/data?'+params,{signal:AbortSignal.timeout(12000)});
+  const response=await fetchData('https://api.finmindtrade.com/api/v4/data?'+params,{signal:AbortSignal.timeout(20000)});
   if(!response.ok)throw Error();
   const payload=await response.json();
   if(payload.status!==200 || !Array.isArray(payload.data))throw Error();
-  const byDay=new Map();
+  const byDay=new Map(futures ? [] : saved?.rows.map(bar=>[bar.date,bar]));
   if(futures)for(const bar of futuresDailyBars(payload.data))byDay.set(bar.date,bar);
   else for(const row of payload.data) {
     const {date,open,max:high,min:low,close}=row;
@@ -40,8 +40,24 @@ async function history(symbol) {
     byDay.set(date,{date,open,high,low,close});
   }
   const rows=[...byDay.values()].sort((a,b)=>a.date.localeCompare(b.date));
-  if(rows.length)cache.set(symbol,{rows,time:Date.now()});
+  if(rows.length) {
+    cache.delete(symbol);
+    cache.set(symbol,{rows,time:Date.now()});
+    if (cache.size>20) cache.delete(cache.keys().next().value);
+  }
   return rows;
+}
+
+export function loadPriceHistory(symbol,fetchData=fetch) {
+  const saved=cache.get(symbol);
+  if (saved && Date.now()-saved.time<900000) return Promise.resolve(saved.rows);
+  if (!inFlight.has(symbol)) {
+    inFlight.set(symbol,fetchHistory(symbol,saved,fetchData).catch(error=>{
+      if (saved) return saved.rows;
+      throw error;
+    }).finally(()=>inFlight.delete(symbol)));
+  }
+  return inFlight.get(symbol);
 }
 
 function plot(rows,width,height) {
@@ -68,7 +84,7 @@ export async function mountTechnical(el,symbol) {
   if(el.getAttribute('aria-busy')==='true')return;
   el.setAttribute('aria-busy','true');
   let rows;
-  try {rows=await history(symbol);} catch {} finally {el.removeAttribute('aria-busy');}
+  try {rows=await loadPriceHistory(symbol);} catch {} finally {el.removeAttribute('aria-busy');}
   if(!el.isConnected)return;
   const update=mountedCharts.get(el);
   if(update) {
@@ -83,20 +99,25 @@ export async function mountTechnical(el,symbol) {
     el.append(retry);return;
   }
   let end=rows.length;
-  el.innerHTML='<label>顯示期間 <select><option value="30">30 個交易日</option><option selected value="60">60 個交易日</option><option value="120">120 個交易日</option></select></label><div class="technical-plots"></div>';
+  el.innerHTML=`<label>顯示期間 <select><option value="30">30 個交易日</option><option selected value="60">60 個交易日</option><option value="120">120 個交易日</option>${symbol==='TX'?'':'<option value="250">250 個交易日</option>'}</select></label><div class="technical-plots"></div>`;
   const select=el.querySelector('select'),plots=el.lastElementChild;
   const nav=document.createElement('div');
   nav.className='chart-navigation';
-  nav.innerHTML='<label for="chart-offset">歷史位置</label><input id="chart-offset" type="range" step="1"><button type="button" class="text-btn">回到最新</button>';
+  nav.innerHTML='<button type="button" class="text-btn" data-oldest>最早紀錄</button><label for="chart-offset">歷史位置</label><input id="chart-offset" type="range" step="1"><button type="button" class="text-btn" data-latest>回到最新</button>';
   el.append(nav);
-  const slider=nav.querySelector('input'),latest=nav.querySelector('button');
+  const slider=nav.querySelector('input'),oldest=nav.querySelector('[data-oldest]'),latest=nav.querySelector('[data-latest]');
+  const range=document.createElement('small');
+  el.append(range);
+  const windowSize=()=>Math.min(Number(select.value),rows.length);
   function draw(){
-    const count=Math.min(Number(select.value),rows.length);
+    const count=windowSize();
     end=Math.max(count,Math.min(rows.length,end));
     const series=rows.slice(end-count,end),last=series.at(-1),width=Math.max(230,Math.round(el.clientWidth));
     slider.min=count;slider.max=rows.length;slider.value=end;
     slider.setAttribute('aria-valuetext',series[0].date+' 至 '+last.date);
+    oldest.disabled=end===count;
     latest.disabled=end===rows.length;
+    range.textContent='可查期間 '+rows[0].date+' 至 '+rows.at(-1).date;
     const seriesLabel=symbol==='TX'?'台指期近月連續 · 日夜盤合計':'FinMind 日線';
     plots.innerHTML=`<p>${seriesLabel} · ${last.date}　開 ${last.open}　高 ${last.high}　低 ${last.low}　收 ${last.close}</p><div class="chart-heading"><h3>日 K 線</h3><span class="chart-legend"><span class="chart-key rise">收高於開</span><span class="chart-key fall">收低於開</span></span></div>${plot(series,width,195)}`;
   }
@@ -112,17 +133,18 @@ export async function mountTechnical(el,symbol) {
     draw();
   });
   slider.oninput=()=>{end=Number(slider.value);draw();};
+  oldest.onclick=()=>{end=windowSize();draw();};
   latest.onclick=()=>{end=rows.length;draw();};
   let drag;
   plots.onpointerdown=event=>{
     if(event.button!==0 || !event.target.closest('svg'))return;
     const width=event.target.closest('svg').getBoundingClientRect().width;
-    drag={id:event.pointerId,x:event.clientX,end,step:(width-55)/Math.min(rows.length,Number(select.value))};
+    drag={id:event.pointerId,x:event.clientX,end,step:(width-55)/windowSize()};
     plots.setPointerCapture(event.pointerId);plots.classList.add('is-dragging');
   };
   plots.onpointermove=event=>{
     if(!drag || drag.id!==event.pointerId)return;
-    const next=Math.max(Math.min(rows.length,Number(select.value)),Math.min(rows.length,drag.end-Math.round((event.clientX-drag.x)/drag.step)));
+    const next=Math.max(windowSize(),Math.min(rows.length,drag.end-Math.round((event.clientX-drag.x)/drag.step)));
     if(next!==end){end=next;draw();}
   };
   plots.onlostpointercapture=()=>{drag=null;plots.classList.remove('is-dragging');};
