@@ -36,9 +36,9 @@ jobs:
         run: node northstar/scripts/archive-flows.mjs
       - name: Verify application
         run: node --test northstar/tests/*.test.js
-      - name: Set optional market API origin
+      - name: Configure market API origin
         env:
-          TRACKIN_API_ORIGIN: ${{ vars.TRACKIN_API_ORIGIN }}
+          TRACKIN_API_ORIGIN: ${{ vars.TRACKIN_API_ORIGIN || 'https://trackin-market.onrender.com' }}
         run: |
           node --input-type=module <<'JS'
           import {writeFileSync} from 'node:fs';
