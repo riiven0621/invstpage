@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /workspaces/{uid} {
+      function isOwner() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+
+      function validWorkspace() {
+        let data = request.resource.data;
+        let fields = ['profile', 'settings', 'accounts', 'watchlist'];
+        return data.keys().hasAll(fields)
+          && data.keys().hasOnly(fields)
+          && data.profile is map
+          && data.profile.displayName is string
+          && data.profile.email == request.auth.token.email
+          && data.settings is map
+          && data.settings.timezone in ['Asia/Taipei', 'Asia/Tokyo', 'Asia/Hong_Kong', 'America/New_York', 'Europe/London', 'UTC']
+          && data.accounts is list
+          && data.watchlist is list;
+      }
+
+      allow get: if isOwner();
+      allow create, update: if isOwner() && validWorkspace();
+    }
+  }
+}

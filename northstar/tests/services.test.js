@@ -1,12 +1,77 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPersonalService,validQuantity } from '../public/js/services/personal.js';
-import { createMarketService,snapshotAt } from '../public/js/services/market.js';
+import { createMarketService,delayedClose,snapshotAt } from '../public/js/services/market.js';
+import { normalizeFuturesSession } from '../exchange-futures.js';
+import { futuresDailyBars } from '../public/js/technical.js';
 import { catalog,searchInstruments,findInstrument,snapshot } from '../public/js/services/catalog.js';
 import { safeURL,esc,dateTime } from '../public/js/ui.js';
 import { marketView } from '../public/js/pages.js';
+import { buildFinancialReport,buildMonthlyRevenue } from '../public/js/services/research.js';
 
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
+test('財報用相同期別計算毛利率、營益率、ROE 與負債比率',()=>{
+  const record=(date,types)=>Object.entries(types).map(([type,value])=>({date,type,value}));
+  const current='2026-09-30',previous='2026-06-30';
+  const report=buildFinancialReport([
+    ...record(current,{Revenue:200e8,GrossProfit:40e8,OperatingIncome:30e8,IncomeAfterTax:10e8,EPS:3}),
+    ...record(previous,{Revenue:160e8,GrossProfit:24e8,EPS:2})
+  ],[
+    ...record(current,{TotalAssets:210e8,Liabilities:100e8,Equity:110e8}),
+    ...record(previous,{TotalAssets:200e8,Liabilities:110e8,Equity:90e8})
+  ]);
+  const row=label=>report.rows.find(item=>item.label===label);
+  assert.equal(row('毛利率').current,20);
+  assert.equal(row('營益率').current,15);
+  assert.equal(row('股東權益報酬率（ROE）').current,10);
+  assert.equal(row('負債比率').current,100*100/210);
+  assert.equal(row('營益率').previous,null);
+  assert.equal(row('營業收入').lastYear,null);
+  const html=marketView('financials',{status:'success',data:report,asOf:current,source:'FinMind'},'Asia/Taipei',false);
+  assert.match(html,/\+5 個百分點/);
+  assert.match(html,/\+25%/);
+  assert.match(html,/<td class="net-buy">-7\.38 個百分點<\/td>/);
+});
+test('月營收以營收月份比較年增率，缺上個月時月增率留空',()=>{
+  const record=(year,month,revenue,updated)=>({
+    revenue_year:year,revenue_month:month,revenue,create_time:updated
+  });
+  const data=buildMonthlyRevenue([
+    record(2025,11,100),record(2026,9,100),record(2026,11,140,'2026-12-08'),record(2026,11,130,'2026-12-05')
+  ]);
+  assert.deepEqual(data[0],{period:'2026-11',revenue:140,mom:null,yoy:40});
+  const html=marketView('monthly',{status:'success',data,asOf:'2026-11',source:'FinMind'},'Asia/Taipei',false);
+  assert.match(html,/2026\/11/);
+  assert.match(html,/<td class="net-buy">\+40%<\/td>/);
+});
+test('收盤報表的延遲判斷略過週末並保留公布時間',()=>{
+  const lastClose = '2026-12-11';
+  assert.equal(delayedClose(lastClose, Date.parse('2026-12-14T19:00:00+08:00')),false);
+  assert.equal(delayedClose(lastClose, Date.parse('2026-12-15T17:59:00+08:00')),false);
+  assert.equal(delayedClose(lastClose, Date.parse('2026-12-15T18:00:00+08:00')),true);
+});
+test('台指期夜盤跨日並排除時段外的成交',()=>{
+  const night = normalizeFuturesSession({
+    Quote:{CDate:'20261216',CRefPrice:'36914'}, Info:{Sessions:[{Start:'1500',End:'0500'}]},
+    Ticks:[['003100',0,0,0,'37050'],['160000',0,0,0,'36940'],['100000',0,0,0,'36000']]
+  },'night',Date.parse('2026-12-17T01:00:00+08:00'));
+  assert.equal(night.reference,36914);
+  assert.deepEqual(night.points,[
+    [Date.parse('2026-12-16T16:00:00+08:00'),36940],
+    [Date.parse('2026-12-17T00:31:00+08:00'),37050]
+  ]);
+});
+test('台指期日 K 只合併同一交易日同一近月契約的夜盤與日盤',()=>{
+  const quote=(contract_date,trading_session,open,max,min,close)=>({
+    date:'2026-12-16',futures_id:'TX',contract_date,trading_session,open,max,min,close
+  });
+  assert.deepEqual(futuresDailyBars([
+    quote('202701','position',120,133,105,122),
+    quote('202701','after_market',121,138,106,129),
+    quote('202612','position',100,110,92,106),
+    quote('202612','after_market',97,108,90,98)
+  ]),[{date:'2026-12-16',contract:'202612',open:97,high:110,low:90,close:106}]);
+});
 function repo(db=memory()){
   let user=null;
   return {...createPersonalService(db,()=>user,null),
@@ -58,6 +123,7 @@ test('追蹤去重、移除與設定驗證',async()=>{
 });
 test('寫入失敗不留下部分變更',async()=>{
   const db=memory(),p=repo(db);await p.signIn('demo-a');
+  await p.setWatch('2330',true);
   const before=p.read();db.setItem=()=>{throw Error('空間不足');};
   await assert.rejects(p.saveAccount('','失敗'));assert.deepEqual(p.read(),before);
 });

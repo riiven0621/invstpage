@@ -7,7 +7,7 @@ const labels=['外資及陸資','投信','自營商'];
 const format=new Intl.NumberFormat('zh-TW');
 function row(label,[buy,sell],total=false) {
   const net=buy-sell, sign=net>0?'+':'';
-  return `<tr class="${total?'flow-total':''}"><th scope="row">${label}</th><td data-label="買進">${format.format(buy)}</td><td data-label="賣出">${format.format(sell)}</td><td data-label="買賣超" class="${net<0?'net-sell':'net-buy'}">${sign}${format.format(net)}</td></tr>`;
+  return `<tr class="${total?'flow-total':''}"><th scope="row">${label}</th><td data-label="買進">${format.format(buy)}</td><td data-label="賣出">${format.format(sell)}</td><td data-label="買賣超" class="${net<0?'net-sell':net>0?'net-buy':''}">${sign}${format.format(net)}</td></tr>`;
 }
 export function flowPanel(venue='TWSE',symbol='',selectedDay='',archive=null,state='') {
   const history=snapshot[venue].history;

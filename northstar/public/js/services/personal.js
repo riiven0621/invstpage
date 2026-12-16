@@ -25,6 +25,12 @@ export function validQuantity(input, stock) {
   return quantity;
 }
 
+export function emptyWorkspace(user) {
+  const at = now();
+  return {profile:{displayName:user.displayName || user.email || 'Google 使用者',email:user.email ?? '',createdAt:at,updatedAt:at},
+    settings:{timezone:'Asia/Taipei',locale:'zh-TW',createdAt:at,updatedAt:at}, accounts:[],watchlist:[]};
+}
+
 export function createPersonalService(persistent,current,locks=globalThis.navigator?.locks) {
   const owner = () => {
     const user = current();
@@ -35,9 +41,7 @@ export function createPersonalService(persistent,current,locks=globalThis.naviga
   const load = user => {
     const saved = persistent.getItem(key(user));
     if (saved !== null) return JSON.parse(saved);
-    const at = now();
-    return {profile:{displayName:user.displayName||user.email||"Google 使用者",email:user.email,createdAt:at,updatedAt:at},
-      settings:{timezone:'Asia/Taipei',locale:'zh-TW',createdAt:at,updatedAt:at}, accounts:[],watchlist:[]};
+    return emptyWorkspace(user);
   };
   async function change(fn) {
     const user = owner();
@@ -53,6 +57,12 @@ export function createPersonalService(persistent,current,locks=globalThis.naviga
   return {
     current,
     read() { return load(owner()); },
+    ...workspaceActions(change)
+  };
+}
+
+export function workspaceActions(change) {
+  return {
     saveSettings(displayName, timezone) {
       return change(data => {
         requireValue(zones.includes(timezone), '請選擇有效時區。');
@@ -61,14 +71,14 @@ export function createPersonalService(persistent,current,locks=globalThis.naviga
       });
     },
     saveAccount(id, name) {
+      const accountId = id || crypto.randomUUID();
       return change(data => {
         const clean = nameOf(name);
         if (id) Object.assign(getAccount(data,id), {name:clean,updatedAt:now()});
         else {
-          id = crypto.randomUUID();
-          data.accounts.push({id,name:clean,status:'active',createdAt:now(),updatedAt:now(),holdings:[]});
+          data.accounts.push({id:accountId,name:clean,status:'active',createdAt:now(),updatedAt:now(),holdings:[]});
         }
-        return id;
+        return accountId;
       });
     },
     archive(id) { return change(data => Object.assign(getAccount(data,id), {status:'archived',updatedAt:now()})); },

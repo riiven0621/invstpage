@@ -2,12 +2,34 @@ import snapshot from '../../data/exchange.js';
 export { snapshot };
 
 const norm=value=>value.normalize('NFKC').toUpperCase().replaceAll('臺','台').replace(/\s+/g,'');
-const instruments=Object.values(snapshot).flatMap(m=>m.directory.records).map(([symbol,name,venue,category,industry])=>({
+const instruments=markets=>Object.values(markets).flatMap(m=>m.directory.records).map(([symbol,name,venue,category,industry])=>({
   symbol,name,venue,category,industry,market:'TW',quantityStep:1,
   exchange:venue==='TWSE'?'上市':'上櫃',searchKey:norm(symbol+name)
-}));
-export const catalog=instruments.sort((a,b)=>a.symbol.localeCompare(b.symbol,'en'));
+})).sort((a,b)=>a.symbol.localeCompare(b.symbol,'en'));
+export const catalog=instruments(snapshot);
 const bySymbol=new Map(catalog.map(stock=>[stock.symbol,stock]));
+
+export async function refreshSnapshot() {
+  const response = await fetch(new URL('../../data/exchange.js', import.meta.url), {
+    cache:'no-cache', signal:AbortSignal.timeout(10000)
+  });
+  if (!response.ok) return false;
+  const body = await response.text();
+  const prefix = 'export default ';
+  if (!body.startsWith(prefix)) return false;
+  const next = JSON.parse(body.slice(prefix.length).trimEnd().replace(/;$/, ''));
+  const updated = Object.keys(snapshot).filter(venue => {
+    const market = next[venue], previous = snapshot[venue];
+    return market?.quotes?.date >= previous.quotes.date && market.history?.length
+      && Array.isArray(market.directory?.records) && JSON.stringify(market) !== JSON.stringify(previous);
+  });
+  if (!updated.length) return false;
+  for (const venue of updated) snapshot[venue] = next[venue];
+  catalog.splice(0, catalog.length, ...instruments(snapshot));
+  bySymbol.clear();
+  for (const stock of catalog) bySymbol.set(stock.symbol, stock);
+  return true;
+}
 export const findInstrument=symbol=>bySymbol.get(symbol);
 export function searchInstruments(query) {
   const term=norm(query);

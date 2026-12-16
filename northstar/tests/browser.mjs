@@ -11,13 +11,20 @@ const log=[];
 try {
   for(const width of [1440,360]) {
     const context=await browser.newContext({viewport:{width,height:900}});
-    // Substitute the identity provider only in this isolated browser test context.
-    await context.route('**/services/auth.js',route=>route.fulfill({contentType:'text/javascript',body:[
-      "let changed;",
-      "export const currentUser=()=>JSON.parse(sessionStorage.getItem('fixture-user'));",
-      "export async function observeAuth(fn){changed=fn;fn(currentUser());}",
-      "export async function googleLogin(){const uid=sessionStorage.getItem('fixture-next');sessionStorage.setItem('fixture-user',JSON.stringify({uid,displayName:uid,email:uid+'@example.test'}));changed(currentUser());}",
-      "export async function logout(){sessionStorage.removeItem('fixture-user');changed(null);}"
+    // Substitute the Firebase adapter only in this isolated browser test context.
+    await context.route('**/services/firebase-personal.js',route=>route.fulfill({contentType:'text/javascript',body:[
+      "import { createPersonalService } from './personal.js';",
+      "export function createFirebasePersonalService(changed) {",
+      "  const current = () => JSON.parse(sessionStorage.getItem('fixture-user'));",
+      "  return { ...createPersonalService(localStorage, current), ready: () => true,",
+      "    async signIn() {",
+      "      const uid = sessionStorage.getItem('fixture-next');",
+      "      sessionStorage.setItem('fixture-user', JSON.stringify({uid, displayName: uid, email: uid + '@example.test'}));",
+      "      changed(true);",
+      "    },",
+      "    async signOut() { sessionStorage.removeItem('fixture-user'); changed(true); }",
+      "  };",
+      "}"
     ].join('\n') }));
     const page=await context.newPage();
     page.setDefaultTimeout(6000);
@@ -47,7 +54,7 @@ try {
     await page.goto(base+'#/settings');
     await page.getByRole('heading',{name:'登入工作區'}).waitFor();
     assert.ok(page.url().endsWith('#/login'));await layout();
-    await click('隱私說明');await modal.getByText(/存在這台裝置/).waitFor();await page.keyboard.press('Escape');
+    await click('隱私說明');await modal.getByText(/儲存在 Firestore/).waitFor();await page.keyboard.press('Escape');
     await click('資料來源');await modal.getByText(/收盤價與三大法人/).waitFor();await click('關閉',modal);
     await signIn('demo-a');await layout();
     assert.equal(await page.locator('#main [data-action=search]').count(),0);
@@ -67,14 +74,9 @@ try {
     await research('台積');await layout();
     const asNumber=text=>Number(text.replaceAll(',','').replace('TWD','').trim());
     assert.ok(asNumber(await page.locator('[data-block=quote] .quote>b').innerText())>0);
-    const study=page.getByLabel('技術指標',{exact:true});
-    await study.waitFor({timeout:16000});
-    assert.equal(await study.inputValue(),'kd');
-    for(const kind of ['macd','rsi','ma','boll','roc','kd']){
-      await study.selectOption(kind);
-      assert.equal(await page.locator('.technical-plots svg').count(),2);
-      assert.equal(await page.locator('.technical-plots svg').last().getAttribute('aria-label'),await study.locator('option:checked').textContent());
-    }
+    await page.getByRole('img',{name:/日 K 線/}).waitFor({timeout:16000});
+    assert.equal(await page.locator('.technical-plots svg').count(),1);
+    assert.equal(await page.getByLabel('技術指標',{exact:true}).count(),0);
     const period=page.getByLabel('顯示期間');
     await period.selectOption('30');
     assert.equal(await page.locator('.technical-plots svg').first().locator('rect').count(),30);

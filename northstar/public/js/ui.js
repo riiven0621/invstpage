@@ -19,8 +19,21 @@ const paths = {
   external:'M13 4h7v7m0-7-10 10M9 5H4v15h15v-5', globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M3 12h18 M12 3q-9 9 0 18 9-9 0-18z'
 };
 export const icon = (key,size=20) => '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
-export const brand = '<span class="brand"><img src="./assets/star.svg" width="38" height="38" alt="">Northstar</span>';
+export const brand = '<span class="brand"><img src="./assets/star.svg" width="38" height="38" alt="">Trackin</span>';
 export const number = value => new Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(value);
+export function flashPrice(element, previous, current) {
+  if (!element || !Number.isFinite(previous) || previous === current
+    || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const rising = current > previous;
+  const styles = getComputedStyle(element);
+  const highlight = styles.getPropertyValue(rising?'--rise-bg':'--fall-bg').trim();
+  const color = styles.getPropertyValue(rising?'--rise':'--fall').trim();
+  element.animate([
+    {backgroundColor:highlight,color,transform:`translateY(${rising?4:-4}px) scale(.98)`},
+    {backgroundColor:highlight,color,transform:'translateY(0) scale(1.025)',offset:.19},
+    {backgroundColor:'transparent',color:styles.color,transform:'none'}
+  ],{duration:850,easing:'ease-out'});
+}
 export function dateTime(value,zone='Asia/Taipei') {
   if (!value) return '目前無資料';
   if (value.length === 10) return value.replaceAll('-','/');
