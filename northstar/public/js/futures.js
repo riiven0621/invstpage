@@ -9,9 +9,25 @@ const sessions = {day:{label:'日盤'}, night:{label:'夜盤'}};
 let inFlight, chartObserver;
 
 async function fetchFutures() {
-  const response = await fetch(marketApiUrl('futures'), {cache:'no-store', signal:AbortSignal.timeout(16000)});
-  if (!response.ok) throw new Error('台指期分時暫時無法取得');
-  return response.json();
+  const url = marketApiUrl('futures');
+  const signal = AbortSignal.timeout(65000);
+  for (let attempt = 0; ; attempt++) {
+    let response;
+    try {
+      response = await fetch(url, {signal});
+    } catch (error) {
+      if (attempt || signal.aborted || !(error instanceof TypeError)) throw error;
+    }
+    if (response?.ok) {
+      const data = await response.json();
+      if (!data?.sessions?.length) throw new Error('期交所尚未回傳分時資料');
+      return data;
+    }
+    if (attempt || (response && ![502,503,504].includes(response.status))) {
+      throw new Error(response ? '行情服務回應 HTTP '+response.status : '瀏覽器無法連線到行情服務');
+    }
+    await new Promise(resolve=>setTimeout(resolve,2000));
+  }
 }
 
 function plot(canvas, series) {
@@ -100,20 +116,25 @@ function plot(canvas, series) {
 export async function loadFutures(panel) {
   if (panel.getAttribute('aria-busy') === 'true') return;
   panel.setAttribute('aria-busy','true');
-  let data, cached = false;
+  let data, errorMessage, cached = false;
+  if (!panel.querySelector('canvas')) {
+    panel.innerHTML = '<p class="futures-feedback" role="status">正在連線至行情服務…</p>';
+  }
   try {
     inFlight ??= fetchFutures().finally(()=>{inFlight=undefined;});
     data = await inFlight;
     try {localStorage.setItem(cacheKey,JSON.stringify(data));} catch {}
-  } catch {
+  } catch (error) {
     cached = true;
+    errorMessage = error.name === 'TimeoutError' ? '行情服務連線逾時' : error.message;
+    console.warn('台指期分時更新失敗', error);
     try {data = JSON.parse(localStorage.getItem(cacheKey));} catch {}
   } finally {
     panel.removeAttribute('aria-busy');
   }
   if (!panel.isConnected) return;
   if (!data?.sessions?.length) {
-    panel.innerHTML = '<p class="futures-feedback">目前無法取得日夜盤分時。<a href="'+source+'" target="_blank" rel="noopener noreferrer">查看期交所即時行情</a></p>' + action('retry-futures','重試','text-btn');
+    panel.innerHTML = '<p class="futures-feedback">'+esc(errorMessage || '目前無法取得日夜盤分時')+'。<a href="'+source+'" target="_blank" rel="noopener noreferrer">查看期交所即時行情</a></p>' + action('retry-futures','重試','text-btn');
     return;
   }
   const {price, reference, time, contract, type} = data;
