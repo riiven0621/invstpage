@@ -36,18 +36,24 @@ jobs:
         run: node northstar/scripts/archive-flows.mjs
       - name: Verify application
         run: node --test northstar/tests/*.test.js
-      - name: Configure market API origin
+      - name: Configure and version browser scripts
         env:
           TRACKIN_API_ORIGIN: ${{ vars.TRACKIN_API_ORIGIN || 'https://trackin-market.onrender.com' }}
         run: |
           node --input-type=module <<'JS'
-          import {writeFileSync} from 'node:fs';
+          import {cpSync,readFileSync,writeFileSync} from 'node:fs';
           const value=process.env.TRACKIN_API_ORIGIN?.trim();
           const url=value?new URL(value):null;
           if(url && (url.protocol!=='https:' || url.username || url.password ||
             url.pathname!=='/' || url.search || url.hash))throw new Error('TRACKIN_API_ORIGIN must be an HTTPS origin');
           writeFileSync('northstar/public/js/services/api-config.js',
             'export const marketApiOrigin = '+JSON.stringify(url?.origin ?? '')+';\n');
+          const root='northstar/public';
+          const scripts='js-'+process.env.GITHUB_SHA.slice(0,12);
+          const index=root+'/index.html';
+          const html=readFileSync(index,'utf8');
+          cpSync(root+'/js',root+'/'+scripts,{recursive:true});
+          writeFileSync(index,html.replace('./js/app.js','./'+scripts+'/app.js'));
           JS
       - uses: actions/upload-pages-artifact@v3
         with:
