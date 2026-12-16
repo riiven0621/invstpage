@@ -75,8 +75,11 @@ try {
     const asNumber=text=>Number(text.replaceAll(',','').replace('TWD','').trim());
     assert.ok(asNumber(await page.locator('[data-block=quote] .quote>b').innerText())>0);
     await page.getByRole('img',{name:/日 K 線/}).waitFor({timeout:16000});
-    assert.equal(await page.locator('.technical-plots svg').count(),1);
-    assert.equal(await page.getByLabel('技術指標',{exact:true}).count(),0);
+    const study=page.getByLabel('技術指標',{exact:true});
+    assert.deepEqual(await study.locator('option').evaluateAll(options=>options.map(option=>option.value)),
+      ['kd','macd','rsi','ma','boll','roc']);
+    await study.selectOption('macd');
+    await page.getByRole('img',{name:'MACD（12, 26, 9）'}).waitFor();
     const period=page.getByLabel('顯示期間');
     await period.selectOption('30');
     assert.equal(await page.locator('.technical-plots svg').first().locator('rect').count(),30);

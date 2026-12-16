@@ -263,7 +263,9 @@ dialog::backdrop {background:#333333a8}
   .btn,.google,.stat,.identity,#sidebar a {transition:background .14s,border-color .14s}
 }
 
-[data-technical] select { width:auto; margin-left:.4rem; }
+.chart-controls {display:flex;flex-wrap:wrap;gap:.55rem 1rem;margin-bottom:.55rem}
+.chart-controls label {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;min-width:0}
+.chart-controls select {width:auto;max-width:100%}
 .technical-plots svg { display:block; width:100%; margin:.4rem 0 1rem; }
 .technical-plots text { font:11px system-ui,sans-serif; fill:#535353; }
 .technical-plots h3 { margin:.8rem 0 .2rem; }
@@ -295,7 +297,7 @@ dialog::backdrop {background:#333333a8}
 .futures-session::before {content:"";display:inline-block;width:13px;border-top:2px solid var(--muted);vertical-align:middle;margin-right:5px}
 .futures-session.night::before {border-top-style:dashed}
 .chart-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.chart-legend {display:flex;gap:10px;color:var(--muted);font-size:.79rem}
+.chart-legend {display:flex;flex-wrap:wrap;gap:5px 10px;color:var(--muted);font-size:.79rem}
 .chart-key::before {content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:currentColor;margin-right:5px}
 .chart-key.rise,.candle.rise {color:var(--rise)}
 .chart-key.fall,.candle.fall {color:var(--fall)}

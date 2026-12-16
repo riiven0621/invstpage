@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createPersonalService,validQuantity } from '../public/js/services/personal.js';
 import { createMarketService,delayedClose,snapshotAt } from '../public/js/services/market.js';
 import { normalizeFuturesSession } from '../exchange-futures.js';
-import { futuresDailyBars,loadPriceHistory } from '../public/js/technical.js';
+import { futuresDailyBars,indicators,loadPriceHistory } from '../public/js/technical.js';
 import { catalog,searchInstruments,findInstrument,snapshot } from '../public/js/services/catalog.js';
 import { safeURL,esc,dateTime } from '../public/js/ui.js';
 import { holdingsTotalView,marketView } from '../public/js/pages.js';
@@ -79,6 +79,20 @@ test('個股日 K 從供應商最早日期取得並保留早期有效 K 棒',asy
   const rows=await loadPriceHistory(symbol,fetchData);
   assert.deepEqual(rows.map(row=>row.date),['1994-10-01','2026-10-08']);
   assert.strictEqual(await loadPriceHistory(symbol,()=>{throw Error('應沿用快取');}),rows);
+});
+
+test('個股技術指標沿用長期日線並保留暖機期間的缺值',()=>{
+  const rows=Array.from({length:35},(_,i)=>({open:100+i,low:99+i,high:101+i,close:100+i}));
+  const values=indicators(rows), latest=values.at(-1);
+  assert.equal(values[7].k,null);
+  assert.equal(values[13].rsi,null);
+  assert.equal(values[18].upper,null);
+  assert.equal(latest.rsi,100);
+  assert.equal(latest.ma5,132);
+  assert.equal(latest.ma20,124.5);
+  assert.equal(latest.roc,100*(134/122-1));
+  assert.ok(latest.upper>latest.ma20 && latest.lower<latest.ma20);
+  assert.ok(latest.k>0 && latest.d>0 && latest.dif>0 && latest.osc>0);
 });
 
 test('台指期日 K 查到資料來源起點，並保留早期只有日盤的紀錄',async()=>{
