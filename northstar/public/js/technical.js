@@ -24,14 +24,13 @@ export function futuresDailyBars(rows) {
 
 async function fetchHistory(symbol,saved,fetchData) {
   const futures=symbol==='TX';
-  const start=futures ? new Date(Date.now()-260*86400000).toISOString().slice(0,10)
-    : saved?.rows.at(-1).date ?? '1994-10-01';
+  const start=saved?.rows.at(-1).date ?? (futures?'1998-07-01':'1994-10-01');
   const params=new URLSearchParams({dataset:futures?'TaiwanFuturesDaily':'TaiwanStockPrice',data_id:symbol,start_date:start});
-  const response=await fetchData('https://api.finmindtrade.com/api/v4/data?'+params,{signal:AbortSignal.timeout(20000)});
+  const response=await fetchData('https://api.finmindtrade.com/api/v4/data?'+params,{signal:AbortSignal.timeout(futures?30000:20000)});
   if(!response.ok)throw Error();
   const payload=await response.json();
   if(payload.status!==200 || !Array.isArray(payload.data))throw Error();
-  const byDay=new Map(futures ? [] : saved?.rows.map(bar=>[bar.date,bar]));
+  const byDay=new Map(saved?.rows.map(bar=>[bar.date,bar]));
   if(futures)for(const bar of futuresDailyBars(payload.data))byDay.set(bar.date,bar);
   else for(const row of payload.data) {
     const {date,open,max:high,min:low,close}=row;
@@ -99,7 +98,7 @@ export async function mountTechnical(el,symbol) {
     el.append(retry);return;
   }
   let end=rows.length;
-  el.innerHTML=`<label>顯示期間 <select><option value="30">30 個交易日</option><option selected value="60">60 個交易日</option><option value="120">120 個交易日</option>${symbol==='TX'?'':'<option value="250">250 個交易日</option>'}</select></label><div class="technical-plots"></div>`;
+  el.innerHTML='<label>顯示期間 <select><option value="30">30 個交易日</option><option selected value="60">60 個交易日</option><option value="120">120 個交易日</option><option value="250">250 個交易日</option></select></label><div class="technical-plots"></div>';
   const select=el.querySelector('select'),plots=el.lastElementChild;
   const nav=document.createElement('div');
   nav.className='chart-navigation';

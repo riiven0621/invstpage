@@ -81,6 +81,20 @@ test('個股日 K 從供應商最早日期取得並保留早期有效 K 棒',asy
   assert.strictEqual(await loadPriceHistory(symbol,()=>{throw Error('應沿用快取');}),rows);
 });
 
+test('台指期日 K 查到資料來源起點，並保留早期只有日盤的紀錄',async()=>{
+  const row=(date,contract)=>({
+    date,futures_id:'TX',contract_date:contract,trading_session:'position',open:8100,max:8200,min:8000,close:8120
+  });
+  const rows=await loadPriceHistory('TX',async url=>{
+    const params=new URL(url).searchParams;
+    assert.equal(params.get('dataset'),'TaiwanFuturesDaily');
+    assert.equal(params.get('data_id'),'TX');
+    assert.equal(params.get('start_date'),'1998-07-01');
+    return {ok:true,json:async()=>({status:200,data:[row('2026-10-08','202610'),row('1998-07-21','199808')]})};
+  });
+  assert.deepEqual(rows.map(({date,open})=>[date,open]),[['1998-07-21',8100],['2026-10-08',8100]]);
+});
+
 test('財報用相同期別計算毛利率、營益率、ROE 與負債比率',()=>{
   const record=(date,types)=>Object.entries(types).map(([type,value])=>({date,type,value}));
   const current='2026-09-30',previous='2026-06-30';
