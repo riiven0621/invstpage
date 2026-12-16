@@ -1,4 +1,5 @@
 import { action, dateTime, esc, flashPrice, number } from './ui.js';
+import { marketApiUrl } from './services/api.js';
 
 const source = 'https://mis.taifex.com.tw/futures/';
 const signed = new Intl.NumberFormat('zh-TW', {signDisplay:'exceptZero', maximumFractionDigits:2});
@@ -8,7 +9,7 @@ const sessions = {day:{label:'日盤'}, night:{label:'夜盤'}};
 let inFlight, chartObserver;
 
 async function fetchFutures() {
-  const response = await fetch(new URL('./api/futures',location.href), {cache:'no-store', signal:AbortSignal.timeout(16000)});
+  const response = await fetch(marketApiUrl('futures'), {cache:'no-store', signal:AbortSignal.timeout(16000)});
   if (!response.ok) throw new Error('台指期分時暫時無法取得');
   return response.json();
 }

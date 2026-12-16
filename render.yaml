@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: trackin-market
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: northstar
+    buildCommand: npm test
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRACKIN_PAGES_ORIGIN
+        value: https://riiven0621.github.io

@@ -14,7 +14,10 @@ export async function refreshSnapshot() {
     cache:'no-cache', signal:AbortSignal.timeout(10000)
   });
   if (!response.ok) return false;
-  const body = await response.text();
+  return applySnapshot(await response.text());
+}
+
+export function applySnapshot(body) {
   const prefix = 'export default ';
   if (!body.startsWith(prefix)) return false;
   const next = JSON.parse(body.slice(prefix.length).trimEnd().replace(/;$/, ''));

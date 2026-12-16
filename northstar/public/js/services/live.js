@@ -1,4 +1,5 @@
 import {closeCurrency} from './catalog.js';
+import {marketApiUrl} from './api.js';
 
 async function json(url) {
   const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(6500)});
@@ -18,11 +19,13 @@ const referenceCache=new Map();
 
 export async function loadQuote(stock) {
   let quote;
-  if(['localhost','127.0.0.1'].includes(location.hostname)) {
-    try {quote=await json('./api/quote?symbol='+encodeURIComponent(stock.symbol));} catch {}
-  }
+  try {
+    const url=marketApiUrl('quote');
+    url.searchParams.set('symbol',stock.symbol);
+    quote=await json(url);
+  } catch {}
   if(!quote)quote=await cnyesQuote(stock.symbol);
-  else if(!Object.hasOwn(quote,'previousClose')){
+  else if(!(quote.previousClose>0)){
     const day=quote.asOf.slice(0,10),saved=referenceCache.get(stock.symbol);
     if(saved?.day===day)quote.previousClose=saved.price;
     else try{

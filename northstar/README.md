@@ -48,6 +48,12 @@ node server.js
 
 GitHub Actions 從 `main` 發布 `northstar/public/` 至 GitHub Pages。排程於台灣時間週一至五 16:20、19:20 嘗試更新後發布，也可手動執行。排程可能受到 GitHub 排隊及交易所服務狀態影響。
 
+## 部署行情後端
+
+倉庫根目錄的 `render.yaml` 定義 Render 免費 Web Service。它會從 `main` 建置 `northstar/`，先跑測試，再以 Node.js 同時供應前端、`/api/quote` 和 `/api/futures`。Render 使用 `/api/health` 判斷服務是否可用；行情來源中斷時，各行情端點回傳可重試的錯誤，首頁保留原始時間的快取。Render 免費服務從休眠恢復時可能需要較長時間。
+
+若使用 Render 網址直接開啟網站，請將該網域加入 Firebase Authentication 的授權網域。若沿用 GitHub Pages 網址，將 GitHub Actions 變數 `TRACKIN_API_ORIGIN` 設為 Render 的 HTTPS 網址並重新跑 Pages 工作流程。行情後端只對 `TRACKIN_PAGES_ORIGIN` 指定的網站開放跨網域讀取。Google 登入和個人資料繼續由同一個 Firebase 專案管理。
+
 ## 測試與重現
 
 ~~~powershell
