@@ -75,7 +75,7 @@ try {
     const asNumber=text=>Number(text.replaceAll(',','').replace('TWD','').trim());
     assert.ok(asNumber(await page.locator('[data-block=quote] .quote>b').innerText())>0);
     await page.getByRole('img',{name:/日 K 線/}).waitFor({timeout:16000});
-    const study=page.getByLabel('技術指標',{exact:true});
+    const study=page.getByRole('combobox',{name:'技術指標',exact:true});
     assert.deepEqual(await study.locator('option').evaluateAll(options=>options.map(option=>option.value)),
       ['kd','macd','rsi','ma','boll','roc']);
     await study.selectOption('macd');
