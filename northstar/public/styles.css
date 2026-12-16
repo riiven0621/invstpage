@@ -136,6 +136,7 @@ button:disabled {opacity:.6;cursor:wait}
 .row-end {text-align:right}
 .row-end small,.holding-row small,.quote-slot>small {display:block}
 .quote-slot {font-size:.86rem;color:var(--muted)}
+.holding-return {margin-top:6px;font-size:.86rem;font-variant-numeric:tabular-nums}
 .quote {display:flex;flex-wrap:wrap;align-items:center;gap:14px;color:var(--ink)}
 .quote>b {font-size:2.45rem;line-height:1.4;font-variant-numeric:tabular-nums}
 .quote b small {font-size:.85rem;display:inline}

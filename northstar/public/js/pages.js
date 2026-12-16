@@ -11,7 +11,7 @@ const hint = (label,ico) => `<span class="tag">${icon(ico,16)}${esc(label)}</spa
 const title = (heading,text,actions='') => `<header class="page-title"><div><h1>${esc(heading)}</h1><p>${esc(text)}</p></div><div class="actions">${actions}</div></header>`;
 const cardHead = (label,ico,extra='') => `<header class="card-head"><h2><span class="iconbox">${icon(ico)}</span>${esc(label)}</h2>${extra}</header>`;
 const attrs = (symbol,account='') => `data-symbol="${esc(symbol)}" data-account="${esc(account)}"`;
-const quoteSlot = symbol => `<div class="quote-slot" data-block="quote" data-symbol="${esc(symbol)}" data-compact="1" aria-live="polite">行情載入中…</div>`;
+const quoteSlot = (symbol,holding) => `<div class="quote-slot" data-block="quote" data-symbol="${esc(symbol)}" data-compact="1"${holding?` data-holding-quantity="${esc(holding.quantity)}" data-buy-price="${esc(holding.buyPrice)}"`:''} aria-live="polite">行情載入中…</div>`;
 const sampleNote = '個股頁每 5 秒查詢最新成交，清單每 30 秒更新。首頁台指期每 30 秒查詢期交所日夜盤分時。個股日 K 使用 FinMind 日線。收盤價與三大法人統計採證交所、櫃買中心公告。';
 export function loginPage() {
   return `<div class="entry"><header class="entry-head">${brand}${hint('Google 帳號','layers')}</header>
@@ -55,7 +55,7 @@ export function holdingsPage(data,accountId) {
   return head+`<div class="accounts-layout"><section class="card account-list">${cardHead('帳戶列表','layers',chip(data.accounts.length+' 個'))}${data.accounts.map(a=>`<a href="#/holdings/${a.id}" ${a.id===account.id?'aria-current="true"':''}><strong>${esc(a.name)}</strong><small>${a.status==='archived'?'已封存':'使用中'} · ${a.holdings.length} 筆持倉</small></a>`).join('')}</section>
   <section class="card"><div class="account-head"><div>${chip(account.status==='active'?'使用中':'已封存')}<h2>${esc(account.name)}</h2></div><div class="actions">${button('edit-account','編輯','text-btn','edit',attrs('',account.id))}${account.status==='active'?button('archive','封存','text-btn','archive',attrs('',account.id)):''}${button('delete-account','刪除','text-btn danger','trash',attrs('',account.id))}</div></div>
   ${cardHead('帳戶持倉','wallet',account.status==='active'?button('add-holding','新增持倉','btn','plus',attrs('',account.id)):'')}
-  ${account.holdings.length?account.holdings.map(h=>`<div class="holding-row"><div>${stockLink(savedStock(h))}<small>持有 ${number(h.quantity)} 股</small></div>${quoteSlot(h.symbol)}<div class="actions">${button('edit-holding','編輯','text-btn','edit',attrs(h.symbol,account.id))}${button('delete-holding','移除','text-btn danger','trash',attrs(h.symbol,account.id))}</div></div>`).join(''):empty('wallet','這個帳戶尚無持倉',account.status==='active'?'選擇「新增持倉」，輸入台股標的與持有數量。':'此帳戶已封存。')}</section></div>`;
+  ${account.holdings.length?account.holdings.map(h=>`<div class="holding-row"><div>${stockLink(savedStock(h))}<small>持有 ${number(h.quantity)} 股</small>${h.buyPrice>0?`<small>買入均價 ${unitPrice.format(h.buyPrice)}</small>`:''}</div>${quoteSlot(h.symbol,h)}<div class="actions">${button('edit-holding','編輯','text-btn','edit',attrs(h.symbol,account.id))}${button('delete-holding','移除','text-btn danger','trash',attrs(h.symbol,account.id))}</div></div>`).join(''):empty('wallet','這個帳戶尚無持倉',account.status==='active'?'選擇「新增持倉」，輸入台股標的與持有數量。':'此帳戶已封存。')}</section></div>`;
 }
 export function stockPage(stock,data) {
   const watched=data.watchlist.some(w=>w.symbol===stock.symbol);
@@ -111,14 +111,26 @@ function monthlyTable(rows) {
     <tbody>${rows.map(({period,revenue,mom,yoy})=>`<tr><th scope="row">${esc(period.replace('-','/'))}</th><td>${financialValue(revenue,'money')}</td>${growth(mom)}${growth(yoy)}</tr>`).join('')}</tbody>
   </table></div><p class="financial-note">營收以新臺幣列示。月增率比較上個月，年增率比較去年同月。— 表示缺少可比較的基期。</p>`;
 }
-export function marketView(section,result,zone,compact) {
+const unitPrice = new Intl.NumberFormat('zh-TW',{maximumFractionDigits:6});
+const signedReturn = new Intl.NumberFormat('zh-TW',{signDisplay:'exceptZero',minimumFractionDigits:2,maximumFractionDigits:2});
+function holdingReturn(holding, quote) {
+  if (!holding) return '';
+  const {buyPrice,quantity} = holding;
+  if (!(buyPrice > 0)) return '<small class="holding-return">未實現損益 · 請在編輯持倉補填買入均價</small>';
+  if (!(quote?.price > 0)) return '<small class="holding-return">未實現損益 · 目前無可用報價</small>';
+  const difference = Number((quote.price - buyPrice).toFixed(6));
+  const profit = difference * quantity;
+  const rate = 100 * difference / buyPrice;
+  return `<small class="holding-return">未實現損益 <strong class="${changeTone(profit)}">${signedReturn.format(profit)} ${esc(quote.currency)}（${signedReturn.format(rate)}%）</strong></small>`;
+}
+export function marketView(section,result,zone,compact,holding) {
   const {status,data,asOf,message,lastSuccessAt}=result;
   const badge=chip(statusNames[status],['cached','stale','error'].includes(status)?'amber':'');
   const retry=button('retry','重試','text-btn');
   const reportDate=section==='monthly' && asOf?asOf.replace('-','/')+' 營收月份':
     dateTime(asOf || lastSuccessAt,zone)+(asOf?.length===10?(section==='financials'?' 期末':' 交易日'):asOf||lastSuccessAt?' · '+zone:'');
   const meta=`<small class="meta">${result.url?`<a href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">${esc(result.source)}</a>`:esc(result.source)} · ${esc(reportDate)}</small>`;
-  if(status==='error'||status==='empty') return `<div class="status-line">${badge} ${retry}</div>${message?'<small>'+esc(message)+'</small>':''}${status==='error'&&!lastSuccessAt?'':(lastSuccessAt?'<small>最後成功資料時間</small>':'')+meta}`;
+  if(status==='error'||status==='empty') return `<div class="status-line">${badge} ${retry}</div>${message?'<small>'+esc(message)+'</small>':''}${holdingReturn(holding)}${status==='error'&&!lastSuccessAt?'':(lastSuccessAt?'<small>最後成功資料時間</small>':'')+meta}`;
   const statusLine=`<div class="status-line">${badge}${['cached','stale','partial'].includes(status)?retry:''}</div>`;
   if(section==='financials')return statusLine+financialTable(data)+meta;
   if(section==='monthly')return statusLine+monthlyTable(data)+meta;
@@ -126,7 +138,7 @@ export function marketView(section,result,zone,compact) {
     const change=Number((data.price-data.previousClose).toFixed(6));
     const signed=(n,digits)=>new Intl.NumberFormat('zh-TW',{signDisplay:'exceptZero',maximumFractionDigits:digits}).format(n);
     const reference=data.previousClose>0?`<span class="quote-delta ${change>0?'rise':change<0?'fall':''}">漲跌 ${signed(change,6)}（${signed(100*change/data.previousClose,2)}%）</span>${compact?'':`<small>昨收參考價 ${number(data.previousClose)}</small>`}`:compact?'':'<small>缺少昨收參考價，無法計算漲跌。</small>';
-    return `<div class="quote ${compact?'compact':''}"><b>${new Intl.NumberFormat('zh-TW',{maximumFractionDigits:6}).format(data.price)} <small>${esc(data.currency)}</small></b>${reference}${statusLine}</div>${meta}`;
+    return `<div class="quote ${compact?'compact':''}"><b>${unitPrice.format(data.price)} <small>${esc(data.currency)}</small></b>${reference}${statusLine}</div>${holdingReturn(holding,data)}${meta}`;
   }
   if(section==='news') return statusLine+data.map(n=>{
     const url=safeURL(n.url);

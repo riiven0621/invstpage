@@ -25,6 +25,15 @@ export function validQuantity(input, stock) {
   return quantity;
 }
 
+function parseBuyPrice(input) {
+  const value = String(input ?? '').trim();
+  if (!value) return null;
+  const price = Number(value);
+  requireValue(/^(?:\d+(?:\.\d{0,6})?|\.\d{1,6})$/.test(value) && price > 0 && price < 1e9,
+    '買入價格須大於 0、小於 10 億，最多輸入 6 位小數。');
+  return price;
+}
+
 export function emptyWorkspace(user) {
   const at = now();
   return {profile:{displayName:user.displayName || user.email || 'Google 使用者',email:user.email ?? '',createdAt:at,updatedAt:at},
@@ -83,18 +92,23 @@ export function workspaceActions(change) {
     },
     archive(id) { return change(data => Object.assign(getAccount(data,id), {status:'archived',updatedAt:now()})); },
     deleteAccount(id) { return change(data => { getAccount(data,id); data.accounts = data.accounts.filter(a => a.id !== id); }); },
-    saveHolding(id,symbol,input,{edit=false}={}) {
+    saveHolding(id,symbol,input,{edit=false,buyPrice}={}) {
       return change(data => {
         const stock = stockOf(symbol), account = getAccount(data,id);
         const quantity = validQuantity(input,stock);
+        const price = buyPrice === undefined ? undefined : parseBuyPrice(buyPrice);
         const existing = account.holdings.find(h => h.symbol === symbol);
         if (edit) {
           requireValue(existing, '找不到這筆持倉。');
           Object.assign(existing,{quantity,updatedAt:now()});
+          if (price === null) delete existing.buyPrice;
+          else if (price !== undefined) existing.buyPrice = price;
         } else {
           requireValue(account.status === 'active', '封存帳戶無法新增持倉。');
           requireValue(!existing,'此帳戶已有這個標的，請使用編輯持倉調整數量。');
-          account.holdings.push({id:'TW-'+symbol,market:'TW',symbol,instrumentName:stock.name,quantity,createdAt:now(),updatedAt:now()});
+          const holding = {id:'TW-'+symbol,market:'TW',symbol,instrumentName:stock.name,quantity,createdAt:now(),updatedAt:now()};
+          if (price != null) holding.buyPrice = price;
+          account.holdings.push(holding);
         }
       });
     },

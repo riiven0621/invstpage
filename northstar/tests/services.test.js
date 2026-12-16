@@ -10,6 +10,39 @@ import { marketView } from '../public/js/pages.js';
 import { buildFinancialReport,buildMonthlyRevenue } from '../public/js/services/research.js';
 
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
+test('持倉買入均價相容於舊資料，允許更新及清除',async()=>{
+  const storage=memory();
+  const user=()=>({uid:'cost-test',email:'test@example.com'});
+  const service=createPersonalService(storage,user);
+  const id=await service.saveAccount(null,'測試帳戶');
+  const saved=()=>createPersonalService(storage,user).read().accounts[0].holdings[0];
+  await service.saveHolding(id,'2330',5);
+  assert.equal(saved().buyPrice,undefined);
+  await service.saveHolding(id,'2330',5,{edit:true,buyPrice:'102.123456'});
+  await service.saveHolding(id,'2330',10,{edit:true});
+  assert.equal(saved().buyPrice,102.123456);
+  for (const buyPrice of ['0','-10','1e2','1.0000001','1000000000']) {
+    await assert.rejects(service.saveHolding(id,'2330',11,{edit:true,buyPrice}),/買入價格/);
+  }
+  assert.equal(saved().quantity,10);
+  await service.saveHolding(id,'2330',10,{edit:true,buyPrice:''});
+  assert.equal(saved().buyPrice,undefined);
+  await service.saveHolding(id,'0050',2,{buyPrice:'45.25'});
+  assert.equal(service.read().accounts[0].holdings[1].buyPrice,45.25);
+});
+
+test('持倉損益以買入均價、股數和當筆報價計算',()=>{
+  const holding={quantity:10,buyPrice:100};
+  const quote=(price,status='recentTrade')=>marketView('quote',{
+    status,data:{price,previousClose:120,currency:'TWD'},source:'測試來源'
+  },'Asia/Taipei',true,holding);
+  assert.match(quote(110),/net-buy">\+100\.00 TWD（\+10\.00%）/);
+  assert.match(quote(90,'cached'),/net-sell">-100\.00 TWD（-10\.00%）/);
+  assert.match(quote(100),/<strong class="">0\.00 TWD（0\.00%）/);
+  assert.match(marketView('quote',{status:'empty'},'Asia/Taipei',true,holding),/目前無可用報價/);
+  assert.match(marketView('quote',{status:'empty'},'Asia/Taipei',true,{quantity:10}),/補填買入均價/);
+});
+
 test('財報用相同期別計算毛利率、營益率、ROE 與負債比率',()=>{
   const record=(date,types)=>Object.entries(types).map(([type,value])=>({date,type,value}));
   const current='2026-09-30',previous='2026-06-30';

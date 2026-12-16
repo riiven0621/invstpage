@@ -63,7 +63,10 @@ async function loadSlot(el) {
   try {
     const result=await market.load(el.dataset.block,el.dataset.symbol);
     if(el.isConnected) {
-      const html=marketView(el.dataset.block,result,timezone,!!el.dataset.compact);
+      const holding=el.dataset.holdingQuantity
+        ? {quantity:Number(el.dataset.holdingQuantity),buyPrice:Number(el.dataset.buyPrice)}
+        : undefined;
+      const html=marketView(el.dataset.block,result,timezone,!!el.dataset.compact,holding);
       if(el.innerHTML!==html)el.innerHTML=html;
       if(el.dataset.block==='quote' && result.data?.price!=null){
         const old=Number(el.dataset.price),price=result.data.price;
@@ -184,10 +187,13 @@ function holdingForm(id,symbol,edit) {
   const stock=findInstrument(symbol);
   let selected=stock;
   const stockField=stock?`<label for="fixed-stock">台股標的</label><input id="fixed-stock" readonly value="${stock.symbol} ${esc(stock.name)}">`:picker('台股標的','holding-stock','搜尋代碼或名稱');
-  form(edit?'編輯持倉':'新增持倉',`<label for="account-id">所屬帳戶</label><select id="account-id" name="account">${accounts.map(a=>`<option value="${esc(a.id)}" ${a.id===id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>${stockField}<label for="quantity">持有數量（股）</label><input id="quantity" type="number" inputmode="numeric" required min="1" step="1" max="9007199254740991" name="quantity" value="${esc(holding?.quantity)}" placeholder="請輸入股數"><small>最小單位為 1 股。</small>`,'儲存持倉',async values=>{
+  form(edit?'編輯持倉':'新增持倉',`<label for="account-id">所屬帳戶</label><select id="account-id" name="account">${accounts.map(a=>`<option value="${esc(a.id)}" ${a.id===id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>${stockField}<label for="quantity">持有數量（股）</label><input id="quantity" type="number" inputmode="numeric" required min="1" step="1" max="9007199254740991" name="quantity" value="${esc(holding?.quantity)}" placeholder="請輸入股數"><small>最小單位為 1 股。</small>
+  <label for="buy-price">平均買入價格（每股，選填）</label><input id="buy-price" name="buyPrice" type="number" inputmode="decimal" min="0.000001" max="999999999.999999" step="0.000001" value="${esc(holding?.buyPrice)}" aria-describedby="buy-price-help"><small id="buy-price-help">請使用標的的報價幣別。未實現損益未計入手續費、交易稅或股利。</small>`,'儲存持倉',async values=>{
     if(!selected) throw Error('請從搜尋結果選擇台股標的。');
-    await personal.saveHolding(values.get('account'),selected.symbol,values.get('quantity'),{edit});
-    done(edit?'已更新持有數量':'已加入持倉','holdings/'+values.get('account'));
+    const enteredPrice = values.get('buyPrice');
+    const buyPrice = edit && enteredPrice === String(holding?.buyPrice ?? '') ? undefined : enteredPrice;
+    await personal.saveHolding(values.get('account'),selected.symbol,values.get('quantity'),{edit,buyPrice});
+    done(edit?'已更新持倉':'已加入持倉','holdings/'+values.get('account'));
   });
   const input=document.querySelector('#holding-stock');
   if(input) {
